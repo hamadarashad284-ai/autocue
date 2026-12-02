@@ -43,8 +43,9 @@
       'Note: Arabic text extracted from some PDFs may come out in the wrong letter order; if so, use “Pages as images”.',
     // messages
     'المساحة ممتلئة — قلّل عدد الصور أو احفظ النص':'Storage is full — use fewer images or save the text',
-    'استخدم زر PDF في الشريط':'Use the PDF button in the bar',
-    'إضافة PDF متاحة في تطبيق الماك والآيباد — هنا أضف الصفحات كصور':'PDF import is in the Mac and iPad apps — here, add the pages as images',
+    'جاري فتح ملف الـ PDF…':'Opening the PDF…',
+    'الملف ده مفيهوش نص — استخدم «صفحات كصور»':'This PDF has no text — use “Pages as images”',
+    'تمت إضافة أول 200 صفحة فقط':'Only the first 200 pages were added',
     'تمت إضافة النص':'Text added', 'اكتب النص أولًا':'Write the script first', 'لا يوجد قسم بعد ذلك':'No more sections',
     'اضغط Esc مرة ثانية للخروج':'Press Esc again to exit', 'تعذّر فتح ملف الـ PDF':'Could not open the PDF',
     'لا توجد شبكة واي فاي متصلة على الماك — وصّل الماك بالواي فاي ثم افتح النافذة مرة ثانية.':'The Mac is not on Wi‑Fi — connect it, then open this window again.',
@@ -188,39 +189,115 @@
   doc.addEventListener('drop', e => {
     const files = [...e.dataTransfer.files];
     if (files.some(f => f.type.startsWith('image/'))) { e.preventDefault(); insertImages(files); }
-    else if (files.some(f => f.type === 'application/pdf')) { e.preventDefault(); toast(t('استخدم زر PDF في الشريط')); }
+    else if (files.some(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name))) { e.preventDefault();
+      pendingPDF = files.find(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)); $('pdfModal').hidden = false; }
   });
   doc.addEventListener('click', e => { doc.querySelectorAll('img.sel').forEach(i => i.classList.remove('sel'));
     if (e.target.tagName === 'IMG') e.target.classList.add('sel'); });
   doc.addEventListener('keydown', e => { // delete a selected image
     const sel = doc.querySelector('img.sel'); if (sel && (e.key === 'Backspace' || e.key === 'Delete')) { e.preventDefault(); sel.remove(); saveSoon(); labels(); } });
 
-  // PDF
-  let pdfMode = 'pages';
-  $('addPDF').onclick = () => $('pdfModal').hidden = false;
-  $('pdfCancel').onclick = () => $('pdfModal').hidden = true;
+  // PDF — the Mac/iPad apps read it natively (PDFKit); browsers, phones and dropped files use pdf.js (Web/lib, loaded on first use)
+  let pdfMode = 'pages', pendingPDF = null, pdfjsReady = null;
+  $('addPDF').onclick = () => { pendingPDF = null; $('pdfModal').hidden = false; };
+  $('pdfCancel').onclick = () => { pendingPDF = null; $('pdfModal').hidden = true; };
   $('pdfPages').onclick = () => pickPDF('pages');
   $('pdfText').onclick = () => pickPDF('text');
   function pickPDF(mode) {
     $('pdfModal').hidden = true; pdfMode = mode;
+    if (pendingPDF) { const f = pendingPDF; pendingPDF = null; return importPDF(f); }
     if (native) post({ action: 'pdf', mode });
-    else if (window.pdfjsLib) $('pdfIn').click();
-    else toast(t('إضافة PDF متاحة في تطبيق الماك والآيباد — هنا أضف الصفحات كصور'));
+    else $('pdfIn').click(); // must run inside the tap, or iPhone/iPad Safari will not open the Files picker
   }
-  $('pdfIn').onchange = async e => { // browser path (only if pdf.js is bundled later)
-    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    const pdf = await window.pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise; const out = { pages: [], text: '' };
-    for (let i = 1; i <= pdf.numPages; i++) { const p = await pdf.getPage(i);
-      if (pdfMode === 'text') out.text += (await p.getTextContent()).items.map(x => x.str).join(' ') + '\n\n';
-      else { const vp = p.getViewport({ scale: 2 }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
-        await p.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; out.pages.push(c.toDataURL('image/jpeg', .85)); } }
-    window.autocuePDF(pdfMode === 'text' ? { text: out.text } : { pages: out.pages });
-  };
+  $('pdfIn').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importPDF(f); };
+  function loadPdfJs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    return pdfjsReady || (pdfjsReady = new Promise((ok, bad) => {
+      const inl = window.__PDFJS_INLINE__; // the single-file build carries the library inside the page
+      const url = n => inl ? URL.createObjectURL(new Blob([inl[n]], { type: 'text/javascript' })) : 'lib/' + (n === 'main' ? 'pdf.min.js' : 'pdf.worker.min.js');
+      const sc = document.createElement('script'); sc.src = url('main');
+      sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = url('worker'); ok(window.pdfjsLib); };
+      sc.onerror = () => { pdfjsReady = null; bad(new Error('pdf.js did not load')); };
+      document.head.appendChild(sc);
+    }));
+  }
+  /* Page text in reading order. pdf.js flips Arabic ligature glyphs (لا، لأ، الله) inside words, and keeps
+     the left-to-right item order on lines that mix Arabic with numbers. Rebuild both from the glyphs and item positions. */
+  async function pdfPageText(lib, p) {
+    const [tc, ol] = await Promise.all([p.getTextContent(), p.getOperatorList()]);
+    const RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/, fix = new Map();
+    const core = w => w.normalize('NFKC').replace(/^[^\u0600-\u06FF]+|[^\u0600-\u06FF]+$/g, ''); // word without brackets/punctuation
+    ol.fnArray.forEach((fn, i) => {
+      if (fn !== lib.OPS.showText) return;
+      let word = []; // glyph texts of one word, left to right as drawn
+      const flush = () => {
+        if (word.some(u => u.length > 1 && RTL.test(u))) {
+          const bad = core([...word.join('')].reverse().join('')), good = core(word.slice().reverse().join(''));
+          if (bad && bad !== good) fix.set(bad, good);
+        }
+        word = [];
+      };
+      for (const g of ol.argsArray[i][0]) {
+        if (!g || typeof g !== 'object' || typeof g.unicode !== 'string') continue;
+        if (g.isSpace || !g.unicode.trim()) flush(); else word.push(g.unicode);
+      }
+      flush();
+    });
+    const fixWord = w => { if (!w.trim()) return w;
+      w = w.replace(/^([\u064B-\u065F\u0670]+)([\u0600-\u06FF]+)$/, '$2$1'); // a mark (ً) that slipped to the word start
+      const m = fix.size && w.match(/^([^\u0600-\u06FF]*)([\s\S]*?)([^\u0600-\u06FF]*)$/);
+      return m && fix.has(m[2]) ? m[1] + fix.get(m[2]) + m[3] : w; };
+    const lines = []; let cur = null;
+    for (const it of tc.items) {
+      const x = it.transform[4], y = it.transform[5], h = it.height || Math.abs(it.transform[3]) || 10;
+      if (!cur || Math.abs(y - cur.y) > h * 0.5) lines.push(cur = { y, items: [] });
+      const str = it.str.replace(/\u0000/g, ''); // a glyph the PDF gives no letter for (often a dash): leave a gap, not a guess
+      if (str) cur.items.push({ x, w: it.width || 0, h, s: str.split(/(\s+)/).map(fixWord).join('') });
+    }
+    return lines.map(l => {
+      const txt = l.items.map(i => i.s).join(''), ar = (txt.match(/[\u0600-\u06FF]/g) || []).length, la = (txt.match(/[A-Za-z]/g) || []).length;
+      const rtl = ar > la; l.items.sort((a, b) => rtl ? b.x - a.x : a.x - b.x);
+      // a mark drawn on its own (like ً): join it to the word it sits on
+      l.items = l.items.filter(m => { if (!/^[\u064B-\u065F\u0670]+$/.test(m.s)) return true;
+        const host = l.items.find(i => i !== m && !/^[\u064B-\u065F\u0670]+$/.test(i.s) && m.x >= i.x - 2 && m.x <= i.x + i.w + 2);
+        if (host) host.s = host.s.replace(/(\S)(\s*)$/, '$1' + m.s + '$2'); return !host; });
+      return l.items.reduce((t, i, k) => { // separate table cells that touch nothing but a gap
+        const prev = l.items[k - 1], gap = !prev ? 0 : rtl ? prev.x - (i.x + i.w) : i.x - (prev.x + prev.w);
+        return t + (prev && gap > i.h * 0.25 && !/\s$/.test(t) && !/^\s/.test(i.s) ? ' ' : '') + i.s; }, '')
+        .replace(/[ \t]+/g, ' ').trim();
+    }).filter(Boolean).join('\n');
+  }
+  async function importPDF(f) {
+    toast(t('جاري فتح ملف الـ PDF…'));
+    try {
+      const lib = await loadPdfJs();
+      const pdf = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false }).promise;
+      const n = Math.min(pdf.numPages, 200), out = { pages: [], text: '' };
+      for (let i = 1; i <= n; i++) {
+        const p = await pdf.getPage(i);
+        if (pdfMode === 'text') {
+          out.text += await pdfPageText(lib, p) + '\n\n';
+        } else { // same size as the apps: 1500 px wide JPEG
+          const vp = p.getViewport({ scale: 1500 / p.getViewport({ scale: 1 }).width });
+          const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+          const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+          await p.render({ canvasContext: ctx, viewport: vp }).promise;
+          out.pages.push(c.toDataURL('image/jpeg', .85)); c.width = c.height = 0; // free phone memory
+        }
+        p.cleanup();
+        if (n > 2) toast(lang === 'en' ? `Reading page ${i} of ${n}…` : `جاري قراءة صفحة ${i} من ${n}…`);
+      }
+      const total = pdf.numPages; await pdf.destroy();
+      if (pdfMode === 'text' && !out.text.trim()) return toast(t('الملف ده مفيهوش نص — استخدم «صفحات كصور»'));
+      window.autocuePDF(pdfMode === 'text' ? { text: out.text.replace(/\n{3,}/g, '\n\n').trim() } : { pages: out.pages });
+      if (total > 200) setTimeout(() => toast(t('تمت إضافة أول 200 صفحة فقط')), 2700);
+    } catch (err) { console.warn(err); toast(t('تعذّر فتح ملف الـ PDF')); }
+  }
   window.autocuePDF = p => {
     if (p.error) return toast(t(p.error));
     if (p.text != null) insertHTML(textToHTML(p.text));
     if (p.pages) insertHTML(p.pages.map(src => `<img src="${src}">`).join('') + '<div><br></div>');
-    toast(p.pages ? (lang === 'en' ? `${p.pages.length} pages added` : `تمت إضافة ${p.pages.length} صفحة`) : t('تمت إضافة النص'));
+    toast(p.pages ? (lang === 'en' ? `${p.pages.length} pages added` : `تمت إضافة ${p.pages.length} ${p.pages.length >= 3 && p.pages.length <= 10 ? 'صفحات' : 'صفحة'}`) : t('تمت إضافة النص'));
   };
 
   // text and Word files
