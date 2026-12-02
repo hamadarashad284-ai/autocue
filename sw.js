@@ -1,7 +1,7 @@
 // Hamada Autocue — offline support.
 // Online: always fetch the newest files from the server (and refresh the saved copy).
 // Offline: use the saved copy. publish-autocue.sh bumps VERSION on every publish.
-const VERSION = 'autocue-202612021525';
+const VERSION = 'autocue-202612021526';
 const FILES = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'assets/hamada-profile.png', 'assets/hamada-studio-logo.svg', 'lib/pdf.min.js', 'lib/pdf.worker.min.js'];
 
 self.addEventListener('install', e => {

@@ -18,7 +18,7 @@
     '🖍 تظليل':'🖍 Highlight', 'تظليل الكلمة المهمة':'Highlight important words', '◆ قسم':'◆ Section', 'اجعل السطر علامة قسم':'Make this line a section marker',
     '⌫ مسح التنسيق':'⌫ Clear formatting', 'مسح التنسيق':'Clear formatting',
     'الصق نص الأوتوكيو هنا… ويمكنك إضافة صور أو PDF من الشريط بالأعلى':'Paste your script here… You can also add images or a PDF from the bar above',
-    'الإعدادات':'Settings', 'حجم الخط':'Font size', 'السرعة':'Speed', 'المسافة بين السطور':'Line spacing', 'عرض النص':'Text width', '➕ جديد':'➕ New', '🗂 الأخيرة':'🗂 Recent', 'نص جديد (القديم يفضل في الأخيرة)':'New script (the current one stays in Recent)', 'النصوص والملفات الأخيرة':'Recent scripts and files', '🗂 النصوص الأخيرة':'🗂 Recent scripts', 'كل نص أو ملف بتفتحه بيتحفظ هنا لوحده. افتح أي واحد تكمل عليه، أو امسح اللي مش محتاجه.':'Every script or file you open is kept here. Open one to carry on, or remove what you no longer need.', '➕ نص جديد':'➕ New script', 'فتح':'Open', 'مسح':'Remove', 'متأكد؟':'Sure?', 'مفتوح الآن':'Open now', 'بدون اسم':'Untitled', 'اتمسح من الأخيرة':'Removed from Recent', 'نص جديد':'New script', 'العرض':'Width', 'تضييق':'Narrower', 'توسيع':'Wider',
+    'الإعدادات':'Settings', 'حجم الخط':'Font size', 'السرعة':'Speed', 'المسافة بين السطور':'Line spacing', 'عرض النص':'Text width', '➕ جديد':'➕ New', '🗂 الأخيرة':'🗂 Recent', 'نص جديد (القديم يفضل في الأخيرة)':'New script (the current one stays in Recent)', 'النصوص والملفات الأخيرة':'Recent scripts and files', '🗂 النصوص الأخيرة':'🗂 Recent scripts', 'اضغط على أي نص تفتحه، و ✕ تشيله من القايمة.':'Tap a script to open it, ✕ to remove it from the list.', '➕ نص جديد':'➕ New script', 'فتح':'Open', 'مسح':'Remove', 'اضغط ✕ مرة ثانية للمسح':'Tap ✕ again to remove', 'مفتوح الآن':'Open now', 'بدون اسم':'Untitled', 'اتمسح من الأخيرة':'Removed from Recent', 'نص جديد':'New script', 'العرض':'Width', 'تضييق':'Narrower', 'توسيع':'Wider',
     'حجم الصور':'Image size', 'خط القراءة':'Reading line', 'نوع الخط':'Font', 'SF Arabic (النظام)':'SF Arabic (system)',
     'المحاذاة':'Alignment', 'وسط':'Center', 'يمين':'Right', 'يسار':'Left', 'ضبط':'Justify', 'لون الخط':'Text color', 'الخلفية':'Background',
     'عكس أفقي (مراية)':'Mirror horizontally', 'عكس رأسي':'Flip vertically', 'عدّ تنازلي 3':'3-second countdown', 'إظهار الوقت':'Show timer',
@@ -157,11 +157,11 @@
       const sm = document.createElement('small');
       sm.textContent = (e.id === curId ? t('مفتوح الآن') + ' · ' : '') + dateFmt(e.updated) + ' · ' + (lang === 'en' ? `${words} words` : `${words} كلمة`) + (imgs ? (lang === 'en' ? ` · ${imgs} images` : ` · ${imgs} صورة`) : '');
       nm.append(b, sm); row.append(nm);
-      if (e.id !== curId) { const o = document.createElement('button'); o.className = 'primary'; o.textContent = t('فتح');
-        o.onclick = () => { switchScript(e.id); $('recentModal').hidden = true; }; row.append(o); }
-      const del = document.createElement('button'); del.className = 'del'; del.textContent = t('مسح');
-      del.onclick = () => { // two taps: the first one asks
-        if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = t('متأكد؟'); setTimeout(() => { del.classList.remove('sure'); del.textContent = t('مسح'); }, 3000); return; }
+      row.onclick = () => { $('recentModal').hidden = true; switchScript(e.id); }; // tap the row to open it
+      const del = document.createElement('button'); del.className = 'del'; del.textContent = '✕'; del.title = t('مسح');
+      del.onclick = ev => { ev.stopPropagation(); // two taps, so one slip never removes a script
+        if (!del.classList.contains('sure')) { del.classList.add('sure'); toast(t('اضغط ✕ مرة ثانية للمسح'));
+          setTimeout(() => del.classList.remove('sure'), 3000); return; }
         removeScript(e.id); showRecent(); };
       row.append(del); list.append(row);
     });
