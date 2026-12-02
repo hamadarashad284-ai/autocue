@@ -103,3 +103,18 @@ header .sp{flex:1}
 #remoteDot{font-size:11.5px;color:var(--ok)}
 .keys{color:var(--text-3);font-size:11px}
 @media (pointer:coarse){.keys{display:none}}
+
+/* ---------- Phones / narrow windows ---------- */
+@media (max-width:700px){
+ header{flex-wrap:wrap;gap:8px;padding:8px 10px}
+ .profile-avatar{width:42px;height:42px;flex:0 0 42px}
+ .brand{flex:1 1 calc(100% - 60px)}.brand p{display:none}
+ header .sp{display:none}
+ #remoteBtn,#startBtn{flex:1;height:40px}
+ .toolbar{padding:6px 10px;gap:5px}
+ .toolbar .sep{display:none}
+ #doc{padding:16px 14px 80px;font-size:18px}
+ .grid{grid-template-columns:1fr;max-height:42vh;overflow:auto}
+ #hud{gap:6px;padding-inline:8px}
+ #hud button{min-width:40px;padding:0 8px}
+}

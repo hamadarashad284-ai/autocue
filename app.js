@@ -341,6 +341,7 @@
   $('remoteClose').onclick = () => $('remoteModal').hidden = true;
 
   /* ================= boot ================= */
+  if (matchMedia('(max-width:700px)').matches) $('settings').open = false;   // phones: give the screen to the text
   loadState().then(s => {
     if (s) {
       if (s.html) doc.innerHTML = s.html;
