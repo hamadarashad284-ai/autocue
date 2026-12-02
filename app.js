@@ -10,7 +10,9 @@
      The page is written in Arabic; EN maps each Arabic UI string to English. The script itself is never translated. */
   const EN = {
     'أوتوكيو للتصوير والبث':'Teleprompter for shoots & broadcast', '📶 الريموت':'📶 Remote', 'الريموت':'Remote', 'ابدأ القراءة ▶':'Start reading ▶',
-    '📄 فتح نص':'📄 Open text', 'فتح ملف نص':'Open a text file', '💾 حفظ نص':'💾 Save text', 'حفظ النص كملف':'Save the text as a file',
+    '📄 فتح ملف':'📄 Open file', 'فتح ملف نص أو Word':'Open a text or Word file',
+    'احفظ الملف بصيغة Word (.docx) أو نص (.txt) ثم افتحه':'Save the file as Word (.docx) or text (.txt), then open it',
+    'تم فتح الملف':'File opened', 'تعذّر قراءة الملف':'Could not read the file', '💾 حفظ نص':'💾 Save text', 'حفظ النص كملف':'Save the text as a file',
     '🖼 صورة':'🖼 Image', 'إضافة صورة (أو الصق صورة مباشرة)':'Add an image (or paste one)', 'إضافة ملف PDF':'Add a PDF file',
     'عريض':'Bold', 'أبيض':'White', 'أصفر':'Yellow', 'أحمر':'Red', 'سماوي':'Cyan', 'أخضر':'Green',
     '🖍 تظليل':'🖍 Highlight', 'تظليل الكلمة المهمة':'Highlight important words', '◆ قسم':'◆ Section', 'اجعل السطر علامة قسم':'Make this line a section marker',
@@ -221,10 +223,84 @@
     toast(p.pages ? (lang === 'en' ? `${p.pages.length} pages added` : `تمت إضافة ${p.pages.length} صفحة`) : t('تمت إضافة النص'));
   };
 
-  // text files
+  // text and Word files
   $('openFile').onclick = () => $('fileIn').click();
-  $('fileIn').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    const r = new FileReader(); r.onload = () => { doc.innerHTML = textToHTML(r.result); labels(); saveSoon(); }; r.readAsText(f, 'utf-8'); };
+  $('fileIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      if (/\.docx$/i.test(f.name)) doc.innerHTML = await docxToHTML(await f.arrayBuffer());
+      else if (/\.(doc|pages|rtf)$/i.test(f.name)) return toast(t('احفظ الملف بصيغة Word (.docx) أو نص (.txt) ثم افتحه'));
+      else doc.innerHTML = textToHTML(await f.text());
+      labels(); saveSoon(); toast(t('تم فتح الملف'));
+    } catch (err) { toast(t('تعذّر قراءة الملف')); }
+  };
+
+  /* Word .docx reader — no library: a .docx is a zip; read word/document.xml and keep paragraphs, bold,
+     list bullets, section headings and pictures. */
+  async function unzipEntry(buf, wanted, binary) {
+    const v = new DataView(buf), u8 = new Uint8Array(buf);
+    let eocd = -1; for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) throw new Error('not a zip');
+    let p = v.getUint32(eocd + 16, true); const n = v.getUint16(eocd + 10, true);
+    for (let k = 0; k < n; k++) {
+      if (v.getUint32(p, true) !== 0x02014b50) break;
+      const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true);
+      const nlen = v.getUint16(p + 28, true), xlen = v.getUint16(p + 30, true), clen = v.getUint16(p + 32, true), loc = v.getUint32(p + 42, true);
+      const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen));
+      if (name === wanted) {
+        const start = loc + 30 + v.getUint16(loc + 26, true) + v.getUint16(loc + 28, true), data = u8.subarray(start, start + csize);
+        const res = method === 0 ? new Response(data) : new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')));
+        return binary ? await res.blob() : await res.text();
+      }
+      p += 46 + nlen + xlen + clen;
+    }
+    throw new Error('missing ' + wanted);
+  }
+  async function docxToHTML(buf) {
+    const xml = new DOMParser().parseFromString(await unzipEntry(buf, 'word/document.xml'), 'application/xml');
+    const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+    const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    const val = el => el && (el.getAttributeNS(W, 'val') || el.getAttribute('w:val') || '');
+    // picture id → file inside the zip
+    const rels = {};
+    try {
+      const rx = new DOMParser().parseFromString(await unzipEntry(buf, 'word/_rels/document.xml.rels'), 'application/xml');
+      for (const r of rx.getElementsByTagName('Relationship')) rels[r.getAttribute('Id')] = 'word/' + r.getAttribute('Target').replace(/^\/?word\//, '').replace(/^\//, '');
+    } catch (e) {}
+    const picture = async id => {
+      if (!rels[id]) return '';
+      try { const blob = await unzipEntry(buf, rels[id], true); const ext = rels[id].split('.').pop().toLowerCase();
+        if (!/^(png|jpe?g|gif|webp|bmp)$/.test(ext)) return '';
+        return `<img src="${await imageToDataURL(new File([blob], 'p.' + ext, { type: 'image/' + (ext === 'jpg' ? 'jpeg' : ext) }))}">`;
+      } catch (e) { return ''; }
+    };
+    const out = [];
+    for (const para of xml.getElementsByTagNameNS(W, 'p')) {
+      let up = para.parentNode, nested = false;   // text boxes inside a paragraph are read with that paragraph
+      while (up && up.nodeType === 1) { if (up.localName === 'p' && up.namespaceURI === W) { nested = true; break; } up = up.parentNode; }
+      if (nested) continue;
+      const isHeading = /heading|title|عنوان/i.test(val(para.getElementsByTagNameNS(W, 'pStyle')[0]));
+      const isList = para.getElementsByTagNameNS(W, 'numPr').length > 0;
+      let html = '', pics = '';
+      for (const run of para.getElementsByTagNameNS(W, 'r')) {
+        for (const blip of run.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/main', 'blip'))
+          pics += await picture(blip.getAttributeNS(R, 'embed') || blip.getAttribute('r:embed'));
+        let txt = '';
+        for (const node of run.childNodes) {
+          if (node.localName === 't') txt += node.textContent;
+          else if (node.localName === 'tab') txt += '\t';
+          else if (node.localName === 'br') txt += '\n';
+        }
+        if (!txt) continue;
+        const b = run.getElementsByTagNameNS(W, 'b')[0], bold = b && !/^(0|false)$/.test(val(b));
+        html += bold ? `<b>${esc(txt)}</b>` : esc(txt);
+      }
+      if (html && isList) html = '• ' + html;
+      if (html) out.push(isHeading ? `<h3>${html}</h3>` : `<div>${html}</div>`);
+      if (pics) out.push(pics);
+      if (!html && !pics) out.push('<div><br></div>');
+    }
+    return out.join('');
+  }
   $('saveFile').onclick = async () => {
     const txt = doc.innerText;
     if (native) return post({ action: 'save', text: txt });

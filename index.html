@@ -35,7 +35,7 @@
   </header>
 
   <div class="toolbar">
-    <button id="openFile" title="فتح ملف نص">📄 فتح نص</button>
+    <button id="openFile" title="فتح ملف نص أو Word">📄 فتح ملف</button>
     <button id="saveFile" title="حفظ النص كملف">💾 حفظ نص</button>
     <span class="sep"></span>
     <button id="addImage" title="إضافة صورة (أو الصق صورة مباشرة)">🖼 صورة</button>
@@ -50,7 +50,7 @@
     <button data-cmd="hilite" title="تظليل الكلمة المهمة">🖍 تظليل</button>
     <button data-cmd="marker" title="اجعل السطر علامة قسم">◆ قسم</button>
     <button data-cmd="clear" title="مسح التنسيق">⌫ مسح التنسيق</button>
-    <input type="file" id="fileIn" accept=".txt,.md,text/plain" hidden>
+    <input type="file" id="fileIn" accept=".txt,.md,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
     <input type="file" id="imgIn" accept="image/*" multiple hidden>
     <input type="file" id="pdfIn" accept="application/pdf,.pdf" hidden>
   </div>
