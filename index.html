@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Hamada Autocue</title>
+<meta name="theme-color" content="#1f2023">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Autocue">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<!-- ===== Editor ===== -->
+<div id="editor">
+  <header>
+    <img class="profile-avatar" src="assets/hamada-profile.png" alt="Hamada Rashad">
+    <div class="brand">
+      <h1><img class="brand-mark" src="assets/hamada-studio-logo.svg" alt="">Hamada <b>Autocue</b></h1>
+      <div class="header-contact">
+        <button class="contact-link whatsapp-link" data-url="https://wa.me/96569305003" dir="ltr">☎ +965 69305003</button>
+        <button class="contact-link instagram-link" data-url="https://www.instagram.com/7amada_rashad1/" dir="ltr"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg> &#64;7amada_rashad1</button>
+      </div>
+      <p>أوتوكيو للتصوير والبث <span dir="ltr">v2.0</span></p>
+    </div>
+    <span class="sp"></span>
+    <button id="remoteBtn" title="الريموت">📶 الريموت</button>
+    <button id="startBtn" class="primary">ابدأ القراءة ▶</button>
+  </header>
+
+  <div class="toolbar">
+    <button id="openFile" title="فتح ملف نص">📄 فتح نص</button>
+    <button id="saveFile" title="حفظ النص كملف">💾 حفظ نص</button>
+    <span class="sep"></span>
+    <button id="addImage" title="إضافة صورة (أو الصق صورة مباشرة)">🖼 صورة</button>
+    <button id="addPDF" title="إضافة ملف PDF">📑 PDF</button>
+    <span class="sep"></span>
+    <button data-cmd="bold" title="عريض"><b>B</b></button>
+    <button class="swatch" data-color="#ffffff" style="background:#fff" title="أبيض"></button>
+    <button class="swatch" data-color="#ffd43b" style="background:#ffd43b" title="أصفر"></button>
+    <button class="swatch" data-color="#ff6b6b" style="background:#ff6b6b" title="أحمر"></button>
+    <button class="swatch" data-color="#4fd1e8" style="background:#4fd1e8" title="سماوي"></button>
+    <button class="swatch" data-color="#5fd39a" style="background:#5fd39a" title="أخضر"></button>
+    <button data-cmd="hilite" title="تظليل الكلمة المهمة">🖍 تظليل</button>
+    <button data-cmd="marker" title="اجعل السطر علامة قسم">◆ قسم</button>
+    <button data-cmd="clear" title="مسح التنسيق">⌫ مسح التنسيق</button>
+    <input type="file" id="fileIn" accept=".txt,.md,text/plain" hidden>
+    <input type="file" id="imgIn" accept="image/*" multiple hidden>
+    <input type="file" id="pdfIn" accept="application/pdf,.pdf" hidden>
+  </div>
+
+  <div id="docWrap"><div id="doc" contenteditable="true" spellcheck="false" data-placeholder="الصق نص الأوتوكيو هنا… ويمكنك إضافة صور أو PDF من الشريط بالأعلى"></div></div>
+
+  <details id="settings" open>
+    <summary>الإعدادات <span class="meta" id="docMeta"></span></summary>
+    <div class="grid">
+      <label>حجم الخط <input type="range" id="size" min="30" max="200" value="80"><span class="v" id="sizeV"></span></label>
+      <label>السرعة <input type="range" id="speed" min="1" max="60" value="12"><span class="v" id="speedV"></span></label>
+      <label>المسافة بين السطور <input type="range" id="lineH" min="100" max="220" value="145"><span class="v" id="lineHV"></span></label>
+      <label>عرض النص <input type="range" id="width" min="40" max="100" value="80"><span class="v" id="widthV"></span></label>
+      <label>حجم الصور <input type="range" id="imgSize" min="20" max="100" value="70"><span class="v" id="imgSizeV"></span></label>
+      <label>خط القراءة <input type="range" id="guidePos" min="10" max="70" value="35"><span class="v" id="guidePosV"></span></label>
+      <label>نوع الخط
+        <select id="font">
+          <option value='-apple-system,"SF Arabic",sans-serif'>SF Arabic (النظام)</option>
+          <option value='"Geeza Pro",sans-serif'>Geeza Pro</option>
+          <option value='"Al Nile",sans-serif'>Al Nile</option>
+          <option value='"Baghdad",sans-serif'>Baghdad</option>
+          <option value='"Damascus",sans-serif'>Damascus</option>
+          <option value='"Kufi Standard GK",sans-serif'>Kufi</option>
+          <option value='"Arial",sans-serif'>Arial</option>
+          <option value='"Lyon Arabic Display",serif'>Lyon Arabic Display</option>
+        </select><span></span></label>
+      <label>المحاذاة
+        <select id="align"><option value="center">وسط</option><option value="right">يمين</option><option value="left">يسار</option><option value="justify">ضبط</option></select><span></span></label>
+      <label>لون الخط <input type="color" id="fg" value="#ffffff"><span></span></label>
+      <label>الخلفية <input type="color" id="bg" value="#000000"><span></span></label>
+      <label class="chk"><input type="checkbox" id="mirrorH"> عكس أفقي (مراية)</label>
+      <label class="chk"><input type="checkbox" id="mirrorV"> عكس رأسي</label>
+      <label class="chk"><input type="checkbox" id="cd" checked> عدّ تنازلي 3</label>
+      <label class="chk"><input type="checkbox" id="showTimer" checked> إظهار الوقت</label>
+    </div>
+  </details>
+</div>
+
+<!-- ===== Prompter ===== -->
+<div id="stage" hidden>
+  <div id="progress"></div>
+  <div id="timer"></div>
+  <div id="flip"><div id="text"></div></div>
+  <div class="shade" id="shadeTop"></div>
+  <div class="shade" id="shadeBot"></div>
+  <div id="guide"></div>
+  <div id="countdown"><span></span></div>
+  <div id="hud">
+    <button id="bExit" title="رجوع للنص">✕</button>
+    <button id="bPlay" class="primary" style="min-width:96px">▶ تشغيل</button>
+    <button id="bHome" title="البداية">⤒</button>
+    <button id="bPrevSec" title="القسم السابق">⏮</button>
+    <button id="bNextSec" title="القسم التالي">⏭</button>
+    <div class="grp">السرعة <button id="bSlow">−</button><span class="val" id="hSpeed"></span><button id="bFast">+</button></div>
+    <div class="grp">الخط <button id="bSmall">A−</button><span class="val" id="hSize"></span><button id="bBig">A+</button></div>
+    <button id="bMirror">⇋ مراية</button>
+    <button id="bFull" title="ملء الشاشة">⛶</button>
+    <span class="sp"></span>
+    <span id="remoteDot" hidden>📶 ريموت متصل</span>
+    <span class="keys">مسافة/Enter تشغيل · ↑↓ السرعة · ←→ رجوع/تقديم · ] [ الأقسام · +/− الخط · M مراية · F ملء الشاشة · Esc مرتين للخروج</span>
+  </div>
+</div>
+
+<!-- ===== Remote dialog ===== -->
+<div id="remoteModal" class="modal" hidden>
+  <div class="box">
+    <h2>📶 الريموت</h2>
+
+    <h4>ريموت الموبايل (واي فاي)</h4>
+    <div id="wifiOn" hidden>
+      <p>الموبايل لازم يكون على نفس شبكة الواي فاي. امسح الكود بكاميرا الموبايل:</p>
+      <img id="qr" alt="QR">
+      <div class="url" id="remoteUrl"></div>
+      <p style="text-align:center;margin:8px 0 2px">الرمز السري (مكتوب داخل الرابط تلقائيًا)</p>
+      <div class="pin" id="remotePin"></div>
+    </div>
+    <p id="wifiOff" hidden>ريموت الواي فاي متاح في تطبيق الماك فقط. في هذه النسخة استخدم ريموت البلوتوث.</p>
+
+    <h4>ريموت البلوتوث / كليكر الباوربوينت</h4>
+    <p>وصّل الكليكر أو البدّال من إعدادات البلوتوث في الجهاز، ثم اختر وظيفة الأزرار:</p>
+    <div class="grid" style="padding:0">
+      <label>زر «التالي» <select id="nextAct">
+        <option value="play">تشغيل / إيقاف</option><option value="pgDn">تقديم شاشة</option>
+        <option value="nextSec">القسم التالي</option><option value="faster">زيادة السرعة</option></select><span></span></label>
+      <label>زر «السابق» <select id="prevAct">
+        <option value="pgUp">رجوع شاشة</option><option value="prevSec">القسم السابق</option>
+        <option value="slower">تقليل السرعة</option><option value="play">تشغيل / إيقاف</option></select><span></span></label>
+    </div>
+    <p>زر الشاشة السوداء (B) وزر بدء العرض (F5) في الكليكر = تشغيل / إيقاف. البدّالات وريموت الكاميرا (Enter / مسافة / الأسهم) مدعومة أيضًا.</p>
+    <div class="row"><span style="flex:1"></span><button id="remoteClose" class="primary">تم</button></div>
+  </div>
+</div>
+
+<!-- ===== PDF dialog ===== -->
+<div id="pdfModal" class="modal" hidden>
+  <div class="box">
+    <h2>📑 إضافة PDF</h2>
+    <p>كيف تريد إضافة ملف الـ PDF؟</p>
+    <div class="row">
+      <button id="pdfPages" class="primary">صفحات كصور (كما هي)</button>
+      <button id="pdfText">استخراج النص فقط</button>
+      <span style="flex:1"></span>
+      <button id="pdfCancel">إلغاء</button>
+    </div>
+    <p style="margin-top:12px">ملاحظة: استخراج النص العربي من بعض ملفات الـ PDF قد يخرج بترتيب حروف غير صحيح؛ وقتها استخدم «صفحات كصور».</p>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
