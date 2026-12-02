@@ -19,6 +19,8 @@
 <!-- Line icons (one set for every screen and device; drawn for Hamada Autocue) -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
     <symbol id="i-recent" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
@@ -90,6 +92,9 @@
         <button id="addNote"><svg class="ic"><use href="#i-note"/></svg><span>ملاحظة للمذيع</span><small>بين [ ] — تظهر باهتة</small></button>
       </div>
     </div>
+    <span class="sep"></span>
+    <button class="icon-btn" id="undoBtn" title="تراجع" disabled><svg class="ic"><use href="#i-undo"/></svg></button>
+    <button class="icon-btn" id="redoBtn" title="إعادة" disabled><svg class="ic"><use href="#i-redo"/></svg></button>
     <span class="sep"></span>
     <button class="icon-btn" data-cmd="bold" title="عريض"><svg class="ic"><use href="#i-bold"/></svg></button>
     <div class="dd">

@@ -40,7 +40,7 @@
     'زيادة السرعة':'Faster', 'رجوع شاشة':'Back one screen', 'تقليل السرعة':'Slower',
     'زر الشاشة السوداء (B) وزر بدء العرض (F5) في الكليكر = تشغيل / إيقاف. البدّالات وريموت الكاميرا (Enter / مسافة / الأسهم) مدعومة أيضًا.':
       'The clicker’s black-screen (B) and slideshow (F5) buttons = play / pause. Pedals and camera remotes (Enter / Space / arrows) work too.',
-    'تم':'Done', '📑 إضافة PDF':'📑 Add PDF', 'كيف تريد إضافة ملف الـ PDF؟':'How do you want to add the PDF?',
+    'تم':'Done', 'تراجع':'Undo', 'إعادة':'Redo', '📑 إضافة PDF':'📑 Add PDF', 'كيف تريد إضافة ملف الـ PDF؟':'How do you want to add the PDF?',
     'صفحات كصور (كما هي)':'Pages as images (as they are)', 'استخراج النص فقط':'Extract text only', 'إلغاء':'Cancel',
     'ملاحظة: استخراج النص العربي من بعض ملفات الـ PDF قد يخرج بترتيب حروف غير صحيح؛ وقتها استخدم «صفحات كصور».':
       'Note: Arabic text extracted from some PDFs may come out in the wrong letter order; if so, use “Pages as images”.',
@@ -277,6 +277,40 @@
   }
   function insertHTML(html) { restoreCaret(); document.execCommand('insertHTML', false, html); labels(); saveSoon(); }
   doc.addEventListener('input', () => { labels(); saveSoon(); });
+
+  /* ================= undo / redo =================
+     Our own history of the script (each script has its own), because opening files, adding pictures/PDF pages
+     and quick edits while reading replace the text in ways the browser's built-in undo does not follow. */
+  const hist = { id: null, stack: [], i: -1, timer: 0, size: 0 };
+  function histPush() {
+    clearTimeout(hist.timer); hist.timer = 0;
+    const h = doc.innerHTML;
+    if (hist.id !== curId) { hist.id = curId; hist.stack = [h]; hist.i = 0; hist.size = h.length; return histButtons(); }  // another script: start fresh
+    if (h === hist.stack[hist.i]) return;
+    hist.stack.length = hist.i + 1; hist.stack.push(h); hist.i++; hist.size = hist.stack.reduce((n, s) => n + s.length, 0);
+    // keep up to 100 steps, and not more than ~60 MB (scripts with many pictures are big)
+    while (hist.stack.length > 2 && (hist.stack.length > 100 || hist.size > 6e7)) { hist.size -= hist.stack.shift().length; hist.i--; }
+    histButtons();
+  }
+  function histButtons() { $('undoBtn').disabled = hist.i <= 0; $('redoBtn').disabled = hist.i >= hist.stack.length - 1; }
+  new MutationObserver(() => { clearTimeout(hist.timer); hist.timer = setTimeout(histPush, 500); })
+    .observe(doc, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['style', 'src', 'width'] });
+  function histGo(d) {
+    if (hist.timer) histPush();   // a change still waiting counts as a step
+    const j = hist.i + d; if (hist.id !== curId || j < 0 || j >= hist.stack.length) return;
+    hist.i = j; doc.innerHTML = hist.stack[j]; histButtons(); labels(); saveSoon();
+    doc.focus(); const r = document.createRange(); r.selectNodeContents(doc); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  const undo = () => histGo(-1), redo = () => histGo(1);
+  for (const [id, f] of [['undoBtn', undo], ['redoBtn', redo]]) { $(id).addEventListener('mousedown', e => e.preventDefault()); $(id).addEventListener('click', f); }
+  // ⌘Z / Ctrl+Z, ⇧⌘Z / Ctrl+Y — in the script, or anywhere on the editor screen that is not a settings field
+  document.addEventListener('keydown', e => {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || !$('stage').hidden || isOutput) return;
+    if (e.target.closest && e.target.closest('input, textarea, select')) return;
+    const k = e.code === 'KeyZ' ? 'z' : e.code === 'KeyY' ? 'y' : e.key.toLowerCase();   // e.code: same key on an Arabic keyboard
+    if (k === 'z') { e.preventDefault(); e.stopPropagation(); e.shiftKey ? redo() : undo(); }
+    else if (k === 'y') { e.preventDefault(); e.stopPropagation(); redo(); }
+  }, true);
   document.execCommand('styleWithCSS', false, true);
 
   // drop-down menus (File / Insert / colour). mousedown is cancelled so the cursor stays where it was in the script.
@@ -838,6 +872,10 @@
     if (cmd === 'recent') $('recentBtn').click();
     if (cmd === 'save') $('saveFile').click();
     if (cmd === 'output') $('bOutput').click();
+    if (cmd === 'undo' || cmd === 'redo') {   // Mac Edit menu: settings fields keep their own undo
+      const a = document.activeElement;
+      if (a && a.matches && a.matches('input, textarea') || !$('stage').hidden) document.execCommand(cmd); else cmd === 'undo' ? undo() : redo();
+    }
   };
 
   /* ================= glass side ================= */

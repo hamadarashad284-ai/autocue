@@ -52,6 +52,7 @@ header .sp{flex:1}
 .toolbar .sep{width:1px;height:22px;background:var(--border-strong);margin:0 4px}
 .toolbar>button,.toolbar .dd-btn{min-height:32px;height:32px;font-size:12.5px}
 .toolbar .icon-btn{width:34px}
+.toolbar button:disabled{opacity:.3;cursor:default}
 .toolbar .sp{flex:1}
 .doc-name{color:var(--text-3);font-size:12px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chev{width:14px;height:14px;margin-inline-start:-2px;opacity:.7}
@@ -187,3 +188,4 @@ body.output #stage{cursor:none}
  #doc{padding:16px 14px 80px;font-size:18px}
  .grid{grid-template-columns:1fr;max-height:42vh;overflow:auto}
 }
+[dir=rtl] #undoBtn .ic,[dir=rtl] #redoBtn .ic{transform:scaleX(-1)}
