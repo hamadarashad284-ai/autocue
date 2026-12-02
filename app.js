@@ -5,7 +5,78 @@
   const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.autocue;
   const post = msg => native && native.postMessage(msg);
   const doc = $('doc'), text = $('text'), flip = $('flip');
-  const SETTINGS = ['size','speed','lineH','width','imgSize','guidePos','font','align','fg','bg','mirrorH','mirrorV','cd','showTimer','nextAct','prevAct'];
+
+  /* ================= language (Arabic / English) =================
+     The page is written in Arabic; EN maps each Arabic UI string to English. The script itself is never translated. */
+  const EN = {
+    'أوتوكيو للتصوير والبث':'Teleprompter for shoots & broadcast', '📶 الريموت':'📶 Remote', 'الريموت':'Remote', 'ابدأ القراءة ▶':'Start reading ▶',
+    '📄 فتح نص':'📄 Open text', 'فتح ملف نص':'Open a text file', '💾 حفظ نص':'💾 Save text', 'حفظ النص كملف':'Save the text as a file',
+    '🖼 صورة':'🖼 Image', 'إضافة صورة (أو الصق صورة مباشرة)':'Add an image (or paste one)', 'إضافة ملف PDF':'Add a PDF file',
+    'عريض':'Bold', 'أبيض':'White', 'أصفر':'Yellow', 'أحمر':'Red', 'سماوي':'Cyan', 'أخضر':'Green',
+    '🖍 تظليل':'🖍 Highlight', 'تظليل الكلمة المهمة':'Highlight important words', '◆ قسم':'◆ Section', 'اجعل السطر علامة قسم':'Make this line a section marker',
+    '⌫ مسح التنسيق':'⌫ Clear formatting', 'مسح التنسيق':'Clear formatting',
+    'الصق نص الأوتوكيو هنا… ويمكنك إضافة صور أو PDF من الشريط بالأعلى':'Paste your script here… You can also add images or a PDF from the bar above',
+    'الإعدادات':'Settings', 'حجم الخط':'Font size', 'السرعة':'Speed', 'المسافة بين السطور':'Line spacing', 'عرض النص':'Text width',
+    'حجم الصور':'Image size', 'خط القراءة':'Reading line', 'نوع الخط':'Font', 'SF Arabic (النظام)':'SF Arabic (system)',
+    'المحاذاة':'Alignment', 'وسط':'Center', 'يمين':'Right', 'يسار':'Left', 'ضبط':'Justify', 'لون الخط':'Text color', 'الخلفية':'Background',
+    'عكس أفقي (مراية)':'Mirror horizontally', 'عكس رأسي':'Flip vertically', 'عدّ تنازلي 3':'3-second countdown', 'إظهار الوقت':'Show timer',
+    'ملء الشاشة تلقائيًا عند القراءة':'Full screen when reading',
+    'رجوع للنص':'Back to the script', '▶ تشغيل':'▶ Play', '❚❚ إيقاف':'❚❚ Pause', 'البداية':'Beginning', 'القسم السابق':'Previous section',
+    'القسم التالي':'Next section', 'الخط':'Font', '⇋ مراية':'⇋ Mirror', 'ملء الشاشة':'Full screen', '📶 ريموت متصل':'📶 Remote connected',
+    'مسافة/Enter تشغيل · ↑↓ السرعة · ←→ رجوع/تقديم · ] [ الأقسام · +/− الخط · M مراية · F ملء الشاشة · Esc مرتين للخروج':
+      'Space/Enter play · ↑↓ speed · ←→ back/forward · [ ] sections · +/− font · M mirror · F full screen · Esc twice to exit',
+    'ريموت الموبايل (واي فاي)':'Phone remote (Wi‑Fi)',
+    'الموبايل لازم يكون على نفس شبكة الواي فاي. امسح الكود بكاميرا الموبايل:':'Your phone must be on the same Wi‑Fi. Scan the code with the phone camera:',
+    'الرمز السري (مكتوب داخل الرابط تلقائيًا)':'PIN (already included in the link)',
+    'ريموت الواي فاي متاح في تطبيق الماك والآيباد فقط. في هذه النسخة استخدم ريموت البلوتوث.':'The Wi‑Fi remote is in the Mac and iPad apps only. Here, use a Bluetooth remote.',
+    'ريموت البلوتوث / كليكر الباوربوينت':'Bluetooth remote / PowerPoint clicker',
+    'وصّل الكليكر أو البدّال من إعدادات البلوتوث في الجهاز، ثم اختر وظيفة الأزرار:':'Pair the clicker or pedal in the device’s Bluetooth settings, then choose what the buttons do:',
+    'زر «التالي»':'“Next” button', 'زر «السابق»':'“Previous” button', 'تشغيل / إيقاف':'Play / pause', 'تقديم شاشة':'Forward one screen',
+    'زيادة السرعة':'Faster', 'رجوع شاشة':'Back one screen', 'تقليل السرعة':'Slower',
+    'زر الشاشة السوداء (B) وزر بدء العرض (F5) في الكليكر = تشغيل / إيقاف. البدّالات وريموت الكاميرا (Enter / مسافة / الأسهم) مدعومة أيضًا.':
+      'The clicker’s black-screen (B) and slideshow (F5) buttons = play / pause. Pedals and camera remotes (Enter / Space / arrows) work too.',
+    'تم':'Done', '📑 إضافة PDF':'📑 Add PDF', 'كيف تريد إضافة ملف الـ PDF؟':'How do you want to add the PDF?',
+    'صفحات كصور (كما هي)':'Pages as images (as they are)', 'استخراج النص فقط':'Extract text only', 'إلغاء':'Cancel',
+    'ملاحظة: استخراج النص العربي من بعض ملفات الـ PDF قد يخرج بترتيب حروف غير صحيح؛ وقتها استخدم «صفحات كصور».':
+      'Note: Arabic text extracted from some PDFs may come out in the wrong letter order; if so, use “Pages as images”.',
+    // messages
+    'المساحة ممتلئة — قلّل عدد الصور أو احفظ النص':'Storage is full — use fewer images or save the text',
+    'استخدم زر PDF في الشريط':'Use the PDF button in the bar',
+    'إضافة PDF متاحة في تطبيق الماك والآيباد — هنا أضف الصفحات كصور':'PDF import is in the Mac and iPad apps — here, add the pages as images',
+    'تمت إضافة النص':'Text added', 'اكتب النص أولًا':'Write the script first', 'لا يوجد قسم بعد ذلك':'No more sections',
+    'اضغط Esc مرة ثانية للخروج':'Press Esc again to exit', 'تعذّر فتح ملف الـ PDF':'Could not open the PDF',
+    'لا توجد شبكة واي فاي متصلة على الماك — وصّل الماك بالواي فاي ثم افتح النافذة مرة ثانية.':'The Mac is not on Wi‑Fi — connect it, then open this window again.',
+    'الآيباد غير متصل بشبكة واي فاي — اتصل بالواي فاي ثم افتح النافذة مرة ثانية.':'The iPad is not on Wi‑Fi — connect it, then open this window again.',
+  };
+  let lang = (() => { try { return localStorage.getItem('hamada-autocue-lang') || 'ar'; } catch (e) { return 'ar'; } })();
+  const t = s => lang === 'en' ? (EN[s] || s) : s;
+  const ATTRS = ['title', 'placeholder', 'data-placeholder', 'alt'];
+  function translateTree(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n =>
+      n.parentElement && n.parentElement.closest('#doc, #text, #countdown, #timer, style, script') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+    for (let n; (n = walker.nextNode());) {
+      if (n.__ar == null) n.__ar = n.nodeValue;
+      const key = n.__ar.trim(); if (!key) continue;
+      n.nodeValue = lang === 'en' && EN[key] ? n.__ar.replace(key, EN[key]) : n.__ar;
+    }
+    root.querySelectorAll('*').forEach(el => ATTRS.forEach(a => {
+      if (!el.hasAttribute(a) || (el !== doc && el.closest('#doc'))) return;
+      const store = 'ar' + a.replace(/-/g, '');
+      if (el.dataset[store] == null) el.dataset[store] = el.getAttribute(a);
+      const ar = el.dataset[store]; el.setAttribute(a, lang === 'en' && EN[ar] ? EN[ar] : ar);
+    }));
+  }
+  function applyLang() {
+    document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    translateTree(document.body);
+    $('langLabel').textContent = lang === 'ar' ? 'EN' : 'ع';
+  }
+  $('langBtn').onclick = () => {
+    lang = lang === 'ar' ? 'en' : 'ar';
+    try { localStorage.setItem('hamada-autocue-lang', lang); } catch (e) {}
+    applyLang(); labels();
+  };
+  const SETTINGS = ['size','speed','lineH','width','imgSize','guidePos','font','align','fg','bg','mirrorH','mirrorV','cd','showTimer','autoFull','nextAct','prevAct'];
 
   /* ================= storage ================= */
   const IDB = { db: null,
@@ -35,7 +106,7 @@
     if (native) { post({ action: 'store', json: JSON.stringify(s) }); return; }
     try { await IDB.set('state', s); return; } catch (e) {}
     try { localStorage.setItem('hamada-autocue-v2', JSON.stringify(s)); }
-    catch (e) { toast('المساحة ممتلئة — قلّل عدد الصور أو احفظ النص'); }
+    catch (e) { toast(t('المساحة ممتلئة — قلّل عدد الصور أو احفظ النص')); }
   }
 
   /* ================= helpers ================= */
@@ -55,7 +126,9 @@
     $('lineHV').textContent = ($('lineH').value / 100).toFixed(2); $('widthV').textContent = $('width').value + '%';
     $('imgSizeV').textContent = $('imgSize').value + '%'; $('guidePosV').textContent = $('guidePos').value + '%';
     const words = (doc.innerText.match(/\S+/g) || []).length, imgs = doc.querySelectorAll('img').length;
-    $('docMeta').textContent = `${words} كلمة` + (imgs ? ` · ${imgs} صورة` : '') + (words ? ` · مدة القراءة ≈ ${fmt(words / 130 * 60)}` : '');
+    $('docMeta').textContent = lang === 'en'
+      ? `${words} words` + (imgs ? ` · ${imgs} images` : '') + (words ? ` · reading time ≈ ${fmt(words / 130 * 60)}` : '')
+      : `${words} كلمة` + (imgs ? ` · ${imgs} صورة` : '') + (words ? ` · مدة القراءة ≈ ${fmt(words / 130 * 60)}` : '');
   }
   document.querySelectorAll('#settings input, #settings select, #remoteModal select').forEach(el =>
     el.addEventListener('input', () => { labels(); saveSoon(); }));
@@ -113,7 +186,7 @@
   doc.addEventListener('drop', e => {
     const files = [...e.dataTransfer.files];
     if (files.some(f => f.type.startsWith('image/'))) { e.preventDefault(); insertImages(files); }
-    else if (files.some(f => f.type === 'application/pdf')) { e.preventDefault(); toast('استخدم زر PDF في الشريط'); }
+    else if (files.some(f => f.type === 'application/pdf')) { e.preventDefault(); toast(t('استخدم زر PDF في الشريط')); }
   });
   doc.addEventListener('click', e => { doc.querySelectorAll('img.sel').forEach(i => i.classList.remove('sel'));
     if (e.target.tagName === 'IMG') e.target.classList.add('sel'); });
@@ -130,7 +203,7 @@
     $('pdfModal').hidden = true; pdfMode = mode;
     if (native) post({ action: 'pdf', mode });
     else if (window.pdfjsLib) $('pdfIn').click();
-    else toast('إضافة PDF متاحة في تطبيق الماك — على الآيباد أضف الصفحات كصور');
+    else toast(t('إضافة PDF متاحة في تطبيق الماك والآيباد — هنا أضف الصفحات كصور'));
   }
   $('pdfIn').onchange = async e => { // browser path (only if pdf.js is bundled later)
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -142,10 +215,10 @@
     window.autocuePDF(pdfMode === 'text' ? { text: out.text } : { pages: out.pages });
   };
   window.autocuePDF = p => {
-    if (p.error) return toast(p.error);
+    if (p.error) return toast(t(p.error));
     if (p.text != null) insertHTML(textToHTML(p.text));
     if (p.pages) insertHTML(p.pages.map(src => `<img src="${src}">`).join('') + '<div><br></div>');
-    toast(p.pages ? `تمت إضافة ${p.pages.length} صفحة` : 'تمت إضافة النص');
+    toast(p.pages ? (lang === 'en' ? `${p.pages.length} pages added` : `تمت إضافة ${p.pages.length} صفحة`) : t('تمت إضافة النص'));
   };
 
   // text files
@@ -188,7 +261,7 @@
     if (y >= max) { y = max; if (playing) setPlaying(false); }
     text.style.transform = `translateY(${+$('guidePos').value / 100 * innerHeight - y}px)`;
     $('progress').style.width = Math.min(100, y / Math.max(1, max) * 100) + '%';
-    $('timer').textContent = `${fmt(elapsed)}  ·  باقي ${fmt((max - y) / pxps())}`;
+    $('timer').textContent = `${fmt(elapsed)}  ·  ${lang === 'en' ? 'left' : 'باقي'} ${fmt((max - y) / pxps())}`;
     pushState();
   }
   function loop(t) {
@@ -206,7 +279,7 @@
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && inPrompter()) keepAwake(true); });
 
-  function setPlaying(p) { playing = p; last = 0; $('bPlay').textContent = p ? '❚❚ إيقاف' : '▶ تشغيل'; showHud(); if (p) autoHide(); pushState(true); }
+  function setPlaying(p) { playing = p; last = 0; $('bPlay').textContent = t(p ? '❚❚ إيقاف' : '▶ تشغيل'); showHud(); if (p) autoHide(); pushState(true); }
   function showHud() { $('hud').classList.remove('hide'); $('timer').classList.remove('hide'); clearTimeout(hudTimer); }
   function autoHide() { clearTimeout(hudTimer); if (playing) hudTimer = setTimeout(() => $('hud').classList.add('hide'), 2500); }
   const poke = () => { showHud(); autoHide(); };
@@ -222,15 +295,22 @@
     if (playing) return setPlaying(false);
     if ($('cd').checked && y === 0) countdown(3, () => setPlaying(true)); else setPlaying(true);
   }
-  function toggleFull() {
-    if (native) return post({ action: 'fullscreen' });
+  // Full screen: entered automatically when reading starts (needs the click/key that started it),
+  // left automatically when going back to the editor, so the browser returns to normal.
+  const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  function setFull(on) {
+    if (native) return post({ action: 'fullscreen', on });
     const d = document, el = d.documentElement;
-    if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
-    else { const req = el.requestFullscreen || el.webkitRequestFullscreen; if (req) req.call(el); }
+    try {
+      if (on && !isFull()) { const req = el.requestFullscreen || el.webkitRequestFullscreen; const p = req && req.call(el); if (p && p.catch) p.catch(() => {}); }
+      if (!on && isFull()) { const p = (d.exitFullscreen || d.webkitExitFullscreen).call(d); if (p && p.catch) p.catch(() => {}); }
+    } catch (e) {}   // iPhone Safari has no page full screen: the home-screen app is full screen already
   }
+  function toggleFull() { if (native) return post({ action: 'fullscreen' }); setFull(!isFull()); }
 
   function startPrompter() {
-    if (!doc.innerText.trim() && !doc.querySelector('img')) { doc.focus(); toast('اكتب النص أولًا'); return; }
+    if (!doc.innerText.trim() && !doc.querySelector('img')) { doc.focus(); toast(t('اكتب النص أولًا')); return; }
+    if ($('autoFull').checked) setFull(true);   // must run first, while the click/key still counts as the user's action
     saveNow();
     speed = +$('speed').value; size = +$('size').value; mirrorH = $('mirrorH').checked;
     text.innerHTML = doc.innerHTML; text.querySelectorAll('.sel').forEach(i => i.classList.remove('sel'));
@@ -242,14 +322,14 @@
   function backToEditor() {
     setPlaying(false); keepAwake(false);
     $('speed').value = speed; $('size').value = size; $('mirrorH').checked = mirrorH; labels(); saveSoon();
-    const d = document; if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+    setFull(false);
     $('stage').hidden = true; $('editor').hidden = false; pushState(true);
   }
   $('startBtn').onclick = startPrompter;
 
   function sectionJump(dir) {
     const secs = [...text.querySelectorAll('h3')].map(h => h.offsetTop - 10);
-    if (dir > 0) { const n = secs.find(t => t > y + 5); if (n != null) y = n; else toast('لا يوجد قسم بعد ذلك'); }
+    if (dir > 0) { const n = secs.find(t => t > y + 5); if (n != null) y = n; else toast(t('لا يوجد قسم بعد ذلك')); }
     else { const p = secs.filter(t => t < y - 5).pop(); y = p != null ? p : 0; }
   }
 
@@ -289,7 +369,7 @@
     }
     if (e.key === 'Escape') { // clickers fire Esc from their "slideshow" button: one press pauses, two quick presses exit
       e.preventDefault(); const now = Date.now();
-      if (now - lastEsc < 700) backToEditor(); else { if (playing) setPlaying(false); toast('اضغط Esc مرة ثانية للخروج'); }
+      if (now - lastEsc < 700) backToEditor(); else { if (playing) setPlaying(false); toast(t('اضغط Esc مرة ثانية للخروج')); }
       lastEsc = now; return;
     }
     if (e.key === 'f' || e.key === 'F' || e.key === 'ب') { e.preventDefault(); toggleFull(); return; }
@@ -332,7 +412,7 @@
   window.autocueRemoteInfo = info => {
     $('wifiOn').hidden = !info.url; $('wifiOff').hidden = !!info.url;
     if (info.url) { $('remoteUrl').textContent = info.url; $('remotePin').textContent = info.pin; $('qr').src = info.qr; }
-    if (info.error) { $('wifiOff').hidden = false; $('wifiOff').textContent = info.error; }
+    if (info.error) { $('wifiOff').hidden = false; $('wifiOff').textContent = t(info.error); }
   };
   $('remoteBtn').onclick = () => {
     $('remoteModal').hidden = false;
@@ -341,6 +421,7 @@
   $('remoteClose').onclick = () => $('remoteModal').hidden = true;
 
   /* ================= boot ================= */
+  applyLang();
   if (matchMedia('(max-width:700px)').matches) $('settings').open = false;   // phones: give the screen to the text
   loadState().then(s => {
     if (s) {

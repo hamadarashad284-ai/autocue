@@ -29,6 +29,7 @@
       <p>أوتوكيو للتصوير والبث <span dir="ltr">v2.0</span></p>
     </div>
     <span class="sp"></span>
+    <button id="langBtn" title="Language / اللغة"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-2px"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z"/></svg> <span id="langLabel">EN</span></button>
     <button id="remoteBtn" title="الريموت">📶 الريموت</button>
     <button id="startBtn" class="primary">ابدأ القراءة ▶</button>
   </header>
@@ -84,6 +85,7 @@
       <label class="chk"><input type="checkbox" id="mirrorV"> عكس رأسي</label>
       <label class="chk"><input type="checkbox" id="cd" checked> عدّ تنازلي 3</label>
       <label class="chk"><input type="checkbox" id="showTimer" checked> إظهار الوقت</label>
+      <label class="chk"><input type="checkbox" id="autoFull" checked> ملء الشاشة تلقائيًا عند القراءة</label>
     </div>
   </details>
 </div>
@@ -126,7 +128,7 @@
       <p style="text-align:center;margin:8px 0 2px">الرمز السري (مكتوب داخل الرابط تلقائيًا)</p>
       <div class="pin" id="remotePin"></div>
     </div>
-    <p id="wifiOff" hidden>ريموت الواي فاي متاح في تطبيق الماك فقط. في هذه النسخة استخدم ريموت البلوتوث.</p>
+    <p id="wifiOff" hidden>ريموت الواي فاي متاح في تطبيق الماك والآيباد فقط. في هذه النسخة استخدم ريموت البلوتوث.</p>
 
     <h4>ريموت البلوتوث / كليكر الباوربوينت</h4>
     <p>وصّل الكليكر أو البدّال من إعدادات البلوتوث في الجهاز، ثم اختر وظيفة الأزرار:</p>

@@ -1,5 +1,5 @@
 // Hamada Autocue — offline cache. Bump VERSION when any file changes.
-const VERSION = 'autocue-202612021433';
+const VERSION = 'autocue-202612021454';
 const FILES = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'assets/hamada-profile.png', 'assets/hamada-studio-logo.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
