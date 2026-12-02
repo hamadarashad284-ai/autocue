@@ -5,6 +5,9 @@
   const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.autocue;
   const post = msg => native && native.postMessage(msg);
   const doc = $('doc'), text = $('text'), flip = $('flip');
+  const icon = n => '<svg class="ic"><use href="#i-' + n + '"/></svg>';
+  // this page opened as the glass / second-screen window: it only shows what the main window sends
+  const isOutput = location.hash === '#output';
 
   /* ================= language (Arabic / English) =================
      The page is written in Arabic; EN maps each Arabic UI string to English. The script itself is never translated. */
@@ -41,6 +44,21 @@
     'صفحات كصور (كما هي)':'Pages as images (as they are)', 'استخراج النص فقط':'Extract text only', 'إلغاء':'Cancel',
     'ملاحظة: استخراج النص العربي من بعض ملفات الـ PDF قد يخرج بترتيب حروف غير صحيح؛ وقتها استخدم «صفحات كصور».':
       'Note: Arabic text extracted from some PDFs may come out in the wrong letter order; if so, use “Pages as images”.',
+    // v3 interface
+    'ملف':'File', 'إدراج':'Insert', 'النصوص الأخيرة':'Recent scripts', 'فتح ملف نص أو Word…':'Open a text or Word file…', 'حفظ النص كملف…':'Save the text as a file…',
+    'صورة':'Image', 'أو الصق صورة مباشرة':'or paste one', 'ملف PDF':'PDF file', 'ملاحظة للمذيع':'Presenter note', 'بين [ ] — تظهر باهتة':'in [ ] — shown dim',
+    'لون الكلام':'Text colour', 'ابدأ القراءة':'Start reading', 'عن البرنامج':'About', 'تشغيل':'Play', 'إيقاف':'Pause', 'أبطأ':'Slower', 'أسرع':'Faster',
+    'المزيد':'More', 'تصغير الخط':'Smaller text', 'تكبير الخط':'Bigger text', 'مراية':'Mirror', 'تعديل':'Edit', 'تعديل سريع':'Quick edit',
+    'شاشة ثانية':'Second screen', 'شاشة الزجاج (شاشة ثانية)':'Glass display (second screen)', 'تعديل سريع — اكتب على النص مباشرة':'Quick edit — type straight onto the script',
+    'شاشة الزجاج جاهزة':'Glass display ready', 'ابدأ القراءة من الشاشة الأساسية':'Start reading on the main screen', 'ريموت متصل':'Remote connected',
+    'أوتوكيو للتصوير والبث — من Hamada Studio':'Teleprompter for shoots & broadcast — by Hamada Studio', 'إضافة PDF':'Add PDF',
+    'الصق نص الأوتوكيو هنا… ويمكنك إضافة صور أو PDF من قائمة «إدراج»':'Paste your script here… Add images or a PDF from the Insert menu',
+    'مسافة/Enter تشغيل · ↑↓ السرعة · ←→ رجوع/تقديم · ] [ الأقسام · +/− الخط · W/w العرض · M مراية · E تعديل · F ملء الشاشة · Esc مرتين للخروج':
+      'Space/Enter play · ↑↓ speed · ←→ back/forward · [ ] sections · +/− font · W/w width · M mirror · E edit · F full screen · Esc twice to exit',
+    'ملاحظة':'note', 'شاشة الزجاج اتفتحت':'Glass display opened', 'شاشة الزجاج اتقفلت':'Glass display closed',
+    'وصّل شاشة خارجية (HDMI أو AirPlay) الأول':'Connect an external display (HDMI or AirPlay) first',
+    'المتصفح منع فتح النافذة — اسمح بالنوافذ المنبثقة':'The browser blocked the window — allow pop-ups',
+    'اسحب النافذة للشاشة التانية واضغط F لملء الشاشة':'Drag the window to the second screen and press F for full screen',
     // messages
     'المساحة ممتلئة — قلّل عدد الصور أو احفظ النص':'Storage is full — use fewer images or save the text',
     'جاري فتح ملف الـ PDF…':'Opening the PDF…',
@@ -79,97 +97,145 @@
     try { localStorage.setItem('hamada-autocue-lang', lang); } catch (e) {}
     applyLang(); labels();
   };
+  const devClass = (() => { const m = Math.min(screen.width, screen.height);
+    return m < 600 ? 'phone' : (matchMedia('(pointer:coarse)').matches || m < 900) ? 'tablet' : 'desktop'; })();
+  const SIZE_DEFAULT = { phone: 46, tablet: 68, desktop: 80 };
+  let sizes = {};
   const SETTINGS = ['size','speed','lineH','width','imgSize','guidePos','font','align','fg','bg','mirrorH','mirrorV','cd','showTimer','autoFull','nextAct','prevAct'];
 
-  /* ================= storage ================= */
+  /* ================= storage =================
+     meta (small): settings + the list of scripts. Each script's text is stored on its own, so typing rewrites only the open script.
+     Browser: IndexedDB ('meta', 'script:<id>'), localStorage if IndexedDB is missing.
+     Mac / iPad app: state.json + Scripts/<id>.html, through the native bridge. */
   const IDB = { db: null,
     open() { return new Promise((ok, no) => { const r = indexedDB.open('hamada-autocue', 1);
       r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(this.db = r.result); r.onerror = () => no(r.error); }); },
-    async get(k) { const db = this.db || await this.open(); return new Promise((ok, no) => {
-      const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); },
-    async set(k, v) { const db = this.db || await this.open(); return new Promise((ok, no) => {
-      const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = ok; t.onerror = () => no(t.error); }); },
+    async tx(mode, fn) { const db = this.db || await this.open(); return new Promise((ok, no) => {
+      const t = db.transaction('kv', mode), q = fn(t.objectStore('kv')); t.oncomplete = () => ok(q && q.result); t.onerror = () => no(t.error); }); },
+    get(k) { return this.tx('readonly', st => st.get(k)); },
+    set(k, v) { return this.tx('readwrite', st => st.put(v, k)); },
+    del(k) { return this.tx('readwrite', st => st.delete(k)); },
   };
-  async function loadState() {
-    if (native && window.__AUTOCUE_SAVED__) return window.__AUTOCUE_SAVED__;
-    if (!native) { try { const v = await IDB.get('state'); if (v) return v; } catch (e) {} }
-    try { const v2 = JSON.parse(localStorage.getItem('hamada-autocue-v2') || 'null'); if (v2) return v2; } catch (e) {}
-    try { // migrate v1 (plain text)
-      const v1 = JSON.parse(localStorage.getItem('hamada-autocue-v1') || 'null');
-      if (v1) { const s = { html: textToHTML(v1.script || ''), settings: {} };
-        SETTINGS.forEach(k => { if (v1[k] != null) s.settings[k] = v1[k]; }); return s; }
-    } catch (e) {}
-    return null;
-  }
-  let saveTimer;
-  function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
-  let lastHTML = null;
-  async function saveNow() {
-    const ce = curEntry(); if (ce && doc.innerHTML !== lastHTML) { if (lastHTML !== null) ce.updated = Date.now(); lastHTML = doc.innerHTML; }
-    const s = { html: doc.innerHTML, settings: {}, curId, scripts: scripts.map(e => e.id === curId ? { ...e, html: null } : e) };
-    SETTINGS.forEach(k => { const el = $(k); s.settings[k] = el.type === 'checkbox' ? el.checked : el.value; });
-    if (native) { post({ action: 'store', json: JSON.stringify(s) }); return; }
-    try { await IDB.set('state', s); return; } catch (e) {}
-    try { localStorage.setItem('hamada-autocue-v2', JSON.stringify(s)); }
-    catch (e) { toast(t('المساحة ممتلئة — قلّل عدد الصور أو احفظ النص')); }
-  }
+  const LS = { get: k => { try { return JSON.parse(localStorage.getItem('hamada-autocue-' + k) || 'null'); } catch (e) { return null; } },
+    set: (k, v) => localStorage.setItem('hamada-autocue-' + k, JSON.stringify(v)), del: k => localStorage.removeItem('hamada-autocue-' + k) };
+  let useLS = false;
+  const kv = {
+    async get(k) { if (!useLS) try { return await IDB.get(k); } catch (e) { useLS = true; } return LS.get(k); },
+    async set(k, v) { if (!useLS) try { return await IDB.set(k, v); } catch (e) { if (e && e.name === 'QuotaExceededError') throw e; useLS = true; } LS.set(k, v); },
+    async del(k) { if (!useLS) try { return await IDB.del(k); } catch (e) { useLS = true; } LS.del(k); },
+  };
+  // native requests that answer (loadScript): the app calls window.autocueReply(id, value)
+  const replies = new Map(); let replySeq = 0;
+  window.autocueReply = (id, v) => { const f = replies.get(id); if (f) { replies.delete(id); f(v); } };
+  const ask = msg => new Promise(ok => { const id = ++replySeq; replies.set(id, ok); post({ ...msg, req: id }); setTimeout(() => window.autocueReply(id, null), 8000); });
+  const storageFull = () => toast(t('المساحة ممتلئة — قلّل عدد الصور أو احفظ النص'));
+  const Store = {
+    setMeta(m) { if (native) return post({ action: 'store', json: JSON.stringify(m) }); return kv.set('meta', m).catch(storageFull); },
+    async getScript(id) { return (native ? await ask({ action: 'loadScript', id }) : await kv.get('script:' + id)) || ''; },
+    setScript(id, html) { if (native) return post({ action: 'storeScript', id, html }); return kv.set('script:' + id, html).catch(storageFull); },
+    delScript(id) { if (native) return post({ action: 'deleteScript', id }); return kv.del('script:' + id).catch(() => {}); },
+  };
 
-  /* ================= recent scripts =================
-     scripts = every script kept on this device (newest first). The open one lives in #doc; its stored html is null. */
-  let scripts = [], curId = null;
+  /* ================= scripts (Recent) =================
+     scripts = the list shown in Recent, most recently opened first: {id, name, updated, words, imgs, first}.
+     The open one lives in #doc. */
+  let scripts = [], curId = null, booted = false, lastSaved = null;
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const curEntry = () => scripts.find(e => e.id === curId);
-  function plainText(html) { // text of a stored script, one line per paragraph (it is not on screen, so innerText cannot be used)
+  function plainText(html) { // text of a script that is not on screen, one line per paragraph
     const d = document.createElement('div'); d.innerHTML = (html || '').replace(/<(br|\/?div|\/?p|\/?h\d|\/?li)\b[^>]*>/gi, '\n$&'); return d.textContent; }
   function firstLine(html) { const l = plainText(html).split('\n').map(x => x.trim()).find(Boolean); return l ? l.slice(0, 48) : ''; }
-  function ensureCurrent() { if (!curEntry()) { curId = uid(); scripts.unshift({ id: curId, name: '', html: null, updated: Date.now() }); } }
-  function stashCurrent() { // keep the open script in the list (an empty, never-named one is just dropped)
+  const describe = html => ({ words: (plainText(html).match(/\S+/g) || []).length, imgs: ((html || '').match(/<img\b/gi) || []).length, first: firstLine(html) });
+  function ensureCurrent() { if (!curEntry()) { curId = uid(); scripts.unshift({ id: curId, name: '', updated: Date.now(), words: 0, imgs: 0, first: '' }); } }
+
+  let saveTimer;
+  function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
+  async function saveNow() {
+    clearTimeout(saveTimer);
+    if (!booted) return;   // never overwrite saved work before it has been loaded
+    const e = curEntry(), html = doc.innerHTML;
+    if (e && html !== lastSaved) { Object.assign(e, describe(html), { updated: Date.now() }); lastSaved = html; Store.setScript(e.id, html); }
+    const m = { v: 3, settings: {}, curId, scripts };
+    SETTINGS.forEach(k => { const el = $(k); m.settings[k] = el.type === 'checkbox' ? el.checked : el.value; });
+    sizes[devClass] = +$('size').value; m.settings.sizes = sizes;
+    return Store.setMeta(m);
+  }
+  async function leaveCurrent() { // save the open script; an empty one that was never named is dropped
     const e = curEntry(); if (!e) return;
-    if (!doc.innerText.trim() && !doc.querySelector('img') && !e.name) scripts = scripts.filter(x => x !== e);
-    else e.html = doc.innerHTML;
+    if (!doc.innerText.trim() && !doc.querySelector('img') && !e.name) { scripts = scripts.filter(x => x !== e); Store.delScript(e.id); curId = null; lastSaved = null; }
+    else await saveNow();
   }
-  function openScript(html, name) { // a new file or a new empty script becomes the open one
-    stashCurrent(); curId = uid(); scripts.unshift({ id: curId, name: name || '', html: null, updated: Date.now() });
-    doc.innerHTML = html || ''; labels(); saveNow();
+  async function openScript(html, name) { // a new file or a new empty script becomes the open one
+    await leaveCurrent(); curId = uid(); scripts.unshift({ id: curId, name: name || '', updated: Date.now(), words: 0, imgs: 0, first: '' });
+    doc.innerHTML = html || ''; lastSaved = null; labels(); saveNow();
   }
-  function switchScript(id) {
-    if (id === curId) return; stashCurrent();
+  async function switchScript(id) {
+    if (id === curId) return; await leaveCurrent();
     const e = scripts.find(x => x.id === id); if (!e) return;
-    curId = id; e.updated = Date.now(); doc.innerHTML = e.html || ''; e.html = null;
+    const html = await Store.getScript(id);
+    curId = id; doc.innerHTML = html; lastSaved = doc.innerHTML;
     scripts = [e, ...scripts.filter(x => x !== e)]; labels(); saveNow();
   }
-  function removeScript(id) {
-    if (id === curId) { // removing the open one: show the next one, or a new empty script
-      const next = scripts.find(x => x.id !== id); scripts = scripts.filter(x => x.id !== id); curId = null;
-      if (next) { curId = next.id; doc.innerHTML = next.html || ''; next.html = null; } else { doc.innerHTML = ''; ensureCurrent(); }
-    } else scripts = scripts.filter(x => x.id !== id);
+  async function removeScript(id) {
+    scripts = scripts.filter(x => x.id !== id); Store.delScript(id);
+    if (id === curId) { // the open one: show the next one, or a new empty script
+      curId = null; const next = scripts[0];
+      if (next) { curId = next.id; doc.innerHTML = await Store.getScript(next.id); lastSaved = doc.innerHTML; } else doc.innerHTML = '';
+    }
     ensureCurrent(); labels(); saveNow(); toast(t('اتمسح من الأخيرة'));
   }
   function showRecent() {
+    saveNow(); // so the open script's words and date are current
     const list = $('recentList'); list.innerHTML = '';
     const dateFmt = ts => new Date(ts).toLocaleString(lang === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     scripts.forEach(e => {
-      const html = e.id === curId ? doc.innerHTML : e.html;
-      const words = (plainText(html).match(/\S+/g) || []).length, imgs = ((html || '').match(/<img\b/gi) || []).length;
       const row = document.createElement('div'); row.className = 'rec' + (e.id === curId ? ' cur' : '');
       const nm = document.createElement('div'); nm.className = 'nm';
-      const b = document.createElement('b'); b.textContent = e.name || firstLine(html) || t('بدون اسم');
-      const sm = document.createElement('small');
-      sm.textContent = (e.id === curId ? t('مفتوح الآن') + ' · ' : '') + dateFmt(e.updated) + ' · ' + (lang === 'en' ? `${words} words` : `${words} كلمة`) + (imgs ? (lang === 'en' ? ` · ${imgs} images` : ` · ${imgs} صورة`) : '');
+      const b = document.createElement('b'); b.textContent = e.name || e.first || t('بدون اسم');
+      const sm = document.createElement('small'), w = e.words || 0, im = e.imgs || 0;
+      sm.textContent = (e.id === curId ? t('مفتوح الآن') + ' · ' : '') + dateFmt(e.updated) + ' · ' + (lang === 'en' ? `${w} words` : `${w} كلمة`) + (im ? (lang === 'en' ? ` · ${im} images` : ` · ${im} صورة`) : '');
       nm.append(b, sm); row.append(nm);
       row.onclick = () => { $('recentModal').hidden = true; switchScript(e.id); }; // tap the row to open it
-      const del = document.createElement('button'); del.className = 'del'; del.textContent = '✕'; del.title = t('مسح');
+      const del = document.createElement('button'); del.className = 'del'; del.innerHTML = icon('x'); del.title = t('مسح');
       del.onclick = ev => { ev.stopPropagation(); // two taps, so one slip never removes a script
         if (!del.classList.contains('sure')) { del.classList.add('sure'); toast(t('اضغط ✕ مرة ثانية للمسح'));
           setTimeout(() => del.classList.remove('sure'), 3000); return; }
-        removeScript(e.id); showRecent(); };
+        removeScript(e.id).then(showRecent); };
       row.append(del); list.append(row);
     });
   }
+
+  // older saves: one object with the open script's html (and, briefly, every script's html inside it)
+  async function migrate(old) {
+    const list = Array.isArray(old.scripts) ? old.scripts : [];
+    let cur = old.curId && list.find(e => e.id === old.curId);
+    if (!cur) { cur = { id: uid(), name: '' }; list.unshift(cur); }
+    const out = [];
+    for (const e of list) {
+      const html = e.id === cur.id ? (old.html || '') : (e.html || '');
+      await Store.setScript(e.id, html);
+      out.push({ id: e.id, name: e.name || '', updated: e.updated || Date.now(), ...describe(html) });
+    }
+    const m = { v: 3, settings: old.settings || {}, curId: cur.id, scripts: out };
+    await Store.setMeta(m);
+    if (!native) { kv.del('state'); LS.del('v2'); }
+    return m;
+  }
+  async function loadMeta() {
+    if (native) { const s = window.__AUTOCUE_SAVED__; return !s ? null : s.v === 3 ? s : migrate(s); }
+    const m = await kv.get('meta'); if (m) return m;
+    const old = (await kv.get('state')) || LS.get('v2'); if (old) return migrate(old);
+    try { // v1: plain text in localStorage
+      const v1 = JSON.parse(localStorage.getItem('hamada-autocue-v1') || 'null');
+      if (v1) { const o = { html: textToHTML(v1.script || ''), settings: {} }; SETTINGS.forEach(k => { if (v1[k] != null) o.settings[k] = v1[k]; }); return migrate(o); }
+    } catch (e) {}
+    return null;
+  }
+
   $('recentBtn').onclick = () => { ensureCurrent(); showRecent(); $('recentModal').hidden = false; };
   $('recentClose').onclick = () => $('recentModal').hidden = true;
-  $('newScript').onclick = () => { openScript('', ''); doc.focus(); toast(t('نص جديد')); };
-  $('recentNew').onclick = () => { openScript('', ''); $('recentModal').hidden = true; doc.focus(); };
+  $('newScript').onclick = () => openScript('', '').then(() => { doc.focus(); toast(t('نص جديد')); });
+  $('recentNew').onclick = () => { $('recentModal').hidden = true; openScript('', '').then(() => doc.focus()); };
 
   /* ================= helpers ================= */
   const esc = s => s.replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c]));
@@ -182,12 +248,16 @@
   function openURL(u) { native ? post({ action: 'open', url: u }) : window.open(u, '_blank'); }
   document.querySelectorAll('[data-url]').forEach(b => b.onclick = () => openURL(b.dataset.url));
 
+  const NOTE_RE = /\[[^\[\]\n]{1,300}\]/g;   // [presenter notes] are shown dim and are not counted as reading
+  const stripNotes = s => s.replace(NOTE_RE, ' ');
+
   /* ================= settings UI ================= */
   function labels() {
     $('sizeV').textContent = $('size').value; $('speedV').textContent = $('speed').value;
     $('lineHV').textContent = ($('lineH').value / 100).toFixed(2); $('widthV').textContent = $('width').value + '%';
     $('imgSizeV').textContent = $('imgSize').value + '%'; $('guidePosV').textContent = $('guidePos').value + '%';
-    const words = (doc.innerText.match(/\S+/g) || []).length, imgs = doc.querySelectorAll('img').length;
+    const words = (stripNotes(doc.innerText).match(/\S+/g) || []).length, imgs = doc.querySelectorAll('img').length;
+    const ce = curEntry(); $('docName').textContent = ce ? (ce.name || firstLine(doc.innerHTML) || '') : '';
     $('docMeta').textContent = lang === 'en'
       ? `${words} words` + (imgs ? ` · ${imgs} images` : '') + (words ? ` · reading time ≈ ${fmt(words / 130 * 60)}` : '')
       : `${words} كلمة` + (imgs ? ` · ${imgs} صورة` : '') + (words ? ` · مدة القراءة ≈ ${fmt(words / 130 * 60)}` : '');
@@ -208,6 +278,22 @@
   function insertHTML(html) { restoreCaret(); document.execCommand('insertHTML', false, html); labels(); saveSoon(); }
   doc.addEventListener('input', () => { labels(); saveSoon(); });
   document.execCommand('styleWithCSS', false, true);
+
+  // drop-down menus (File / Insert / colour). mousedown is cancelled so the cursor stays where it was in the script.
+  if (native && /Mac/.test(navigator.platform) && !('ontouchend' in document)) document.documentElement.classList.add('mac');
+  const closeMenus = except => document.querySelectorAll('.dd .menu').forEach(m => { if (m !== except) m.hidden = true; });
+  document.querySelectorAll('.dd').forEach(dd => {
+    const b = dd.querySelector('.dd-btn'), m = dd.querySelector('.menu');
+    dd.addEventListener('mousedown', e => e.preventDefault());
+    b.addEventListener('click', e => { e.stopPropagation(); closeMenus(m); m.hidden = !m.hidden; });
+    m.addEventListener('click', () => { m.hidden = true; });
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('.dd')) closeMenus(); });
+  $('aboutBtn').onclick = () => $('aboutModal').hidden = false;
+  $('aboutClose').onclick = () => $('aboutModal').hidden = true;
+  $('addNote').onclick = () => { // [ | ] with the cursor inside
+    restoreCaret(); document.execCommand('insertText', false, '[' + t('ملاحظة') + ']');
+    const sel = getSelection(); sel.modify('move', 'backward', 'character'); sel.modify('extend', 'backward', 'word'); labels(); saveSoon(); };
 
   // formatting
   document.querySelectorAll('[data-cmd]').forEach(b => b.addEventListener('mousedown', e => e.preventDefault()));
@@ -361,7 +447,11 @@
 
   // text and Word files
   $('openFile').onclick = () => $('fileIn').click();
-  $('fileIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  $('fileIn').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) openFile(f); };
+  // Mac app ⌘O: the app reads the file and passes its bytes
+  window.autocueOpenFile = (name, b64) => { const bin = atob(b64), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); openFile(new File([u8], name)); };
+  async function openFile(f) {
     try {
       if (/\.(doc|pages|rtf)$/i.test(f.name)) return toast(t('احفظ الملف بصيغة Word (.docx) أو نص (.txt) ثم افتحه'));
       const html = /\.docx$/i.test(f.name) ? await docxToHTML(await f.arrayBuffer()) : textToHTML(await f.text());
@@ -457,15 +547,23 @@
     const bg = $('bg').value; $('stage').style.background = bg;
     $('shadeTop').style.background = `linear-gradient(${bg} 0%, transparent 100%)`;
     $('shadeBot').style.background = `linear-gradient(transparent 0%, ${bg} 100%)`;
-    flip.style.transform = `scale(${mirrorH ? -1 : 1},${$('mirrorV').checked ? -1 : 1})`;
+    // with a glass display attached, this screen stays readable for the operator and the glass gets the mirror
+    const mir = !outActive && !editing;
+    flip.style.transform = `scale(${mir && mirrorH ? -1 : 1},${mir && $('mirrorV').checked ? -1 : 1})`;
     const gp = +$('guidePos').value;
     $('guide').style.top = gp + 'vh';
     $('shadeTop').style.top = 0; $('shadeTop').style.height = Math.max(0, gp - 8) + 'vh';
     $('shadeBot').style.bottom = 0; $('shadeBot').style.height = Math.max(0, 100 - gp - 45) + 'vh';
     $('hSpeed').textContent = speed; $('hSize').textContent = size; $('hWidth').textContent = $('width').value + '%';
     $('bMirror').classList.toggle('on', mirrorH);
+    $('bOutput').classList.toggle('on', outActive);
     $('timer').hidden = !$('showTimer').checked;
+    // words per minute at this speed: words on screen ÷ the height they take × pixels per second
+    const h = text.scrollHeight, w = readWords;
+    $('hWpm').textContent = h && w ? `≈ ${Math.round(pxps() * 60 * w / h)} ${lang === 'en' ? 'wpm' : 'ك/د'}` : '';
+    sendOut({ t: 'look', look: lookState() });
   }
+  let readWords = 0;
   let lastMax = 1;
   // which line/picture is on the reading line, so a reflow (rotation, width, font size) can return to it exactly
   function anchorAt() {
@@ -482,6 +580,7 @@
     text.style.transform = `translateY(${+$('guidePos').value / 100 * innerHeight - y}px)`;
     $('progress').style.width = Math.min(100, y / Math.max(1, max) * 100) + '%';
     anchor = anchorAt();
+    if (outActive) sendPos();
     $('timer').textContent = `${fmt(elapsed)}  ·  ${lang === 'en' ? 'left' : 'باقي'} ${fmt((max - y) / pxps())}`;
     pushState();
   }
@@ -500,7 +599,11 @@
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && inPrompter()) keepAwake(true); });
 
-  function setPlaying(p) { playing = p; last = 0; $('bPlay').textContent = t(p ? '❚❚ إيقاف' : '▶ تشغيل'); showHud(); if (p) autoHide(); pushState(true); }
+  function setPlaying(p) {
+    playing = p; last = 0;
+    $('bPlay').querySelector('use').setAttribute('href', p ? '#i-pause' : '#i-play'); $('playLbl').textContent = t(p ? 'إيقاف' : 'تشغيل');
+    showHud(); if (p) autoHide(); pushState(true);
+  }
   function showHud() { $('hud').classList.remove('hide'); $('timer').classList.remove('hide'); clearTimeout(hudTimer); }
   function autoHide() { clearTimeout(hudTimer); if (playing) hudTimer = setTimeout(() => $('hud').classList.add('hide'), 2500); }
   const poke = () => { showHud(); autoHide(); };
@@ -534,14 +637,29 @@
     if ($('autoFull').checked) setFull(true);   // must run first, while the click/key still counts as the user's action
     saveNow();
     speed = +$('speed').value; size = +$('size').value; mirrorH = $('mirrorH').checked;
-    text.innerHTML = doc.innerHTML; text.querySelectorAll('.sel').forEach(i => i.classList.remove('sel'));
-    text.dir = hasArabic(doc.innerText) ? 'rtl' : 'ltr';
+    fillText(doc.innerHTML);
     y = 0; elapsed = 0;
-    $('editor').hidden = true; $('stage').hidden = false; $('remoteModal').hidden = true;
+    $('editor').hidden = true; $('stage').hidden = false; $('remoteModal').hidden = true; $('hud').classList.remove('open');
     applyLook(); render(); setPlaying(false); keepAwake(true);
+    sendOut({ t: 'load', html: text.innerHTML, dir: text.dir, look: lookState() }); sendPos();
+  }
+  // the reading copy: same script, with [notes] wrapped so they show small and dim
+  function fillText(html) {
+    text.innerHTML = html; text.querySelectorAll('.sel').forEach(i => i.classList.remove('sel'));
+    wrapNotes(text); text.dir = hasArabic(text.innerText) ? 'rtl' : 'ltr';
+    readWords = (stripNotes(text.innerText).match(/\S+/g) || []).length;
+  }
+  function wrapNotes(root) {
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), hits = [];
+    for (let n; (n = w.nextNode());) if (NOTE_RE.test(n.nodeValue)) hits.push(n);
+    hits.forEach(n => { NOTE_RE.lastIndex = 0; const f = document.createDocumentFragment(); let at = 0, m;
+      while ((m = NOTE_RE.exec(n.nodeValue))) { f.append(n.nodeValue.slice(at, m.index)); const sp = document.createElement('span'); sp.className = 'note'; sp.textContent = m[0]; f.append(sp); at = m.index + m[0].length; }
+      f.append(n.nodeValue.slice(at)); n.replaceWith(f); });
+    NOTE_RE.lastIndex = 0;
   }
   function backToEditor() {
-    setPlaying(false); keepAwake(false);
+    if (editing) finishEdit();
+    setPlaying(false); keepAwake(false); sendOut({ t: 'stop' });
     $('speed').value = speed; $('size').value = size; $('mirrorH').checked = mirrorH; labels(); saveSoon();
     setFull(false);
     $('stage').hidden = true; $('editor').hidden = false; pushState(true);
@@ -553,6 +671,65 @@
     if (dir > 0) { const n = secs.find(t => t > y + 5); if (n != null) y = n; else toast(t('لا يوجد قسم بعد ذلك')); }
     else { const p = secs.filter(t => t < y - 5).pop(); y = p != null ? p : 0; }
   }
+
+  /* ================= quick edit while reading ================= */
+  let editing = false;
+  function startEdit() {
+    if (editing) return; setPlaying(false); editing = true;
+    text.contentEditable = 'true'; text.classList.add('editing'); stage.classList.add('editing');
+    $('editBar').hidden = false; $('hud').classList.add('hide'); applyLook(); render();
+    const r = document.createRange(), g = anchor.el || text.firstChild; if (g) { r.selectNodeContents(g); r.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); }
+    text.focus();
+  }
+  function finishEdit() {
+    if (!editing) return; editing = false;
+    const a = anchor;
+    text.contentEditable = 'false'; text.classList.remove('editing'); stage.classList.remove('editing'); $('editBar').hidden = true;
+    const copy = text.cloneNode(true); copy.querySelectorAll('span.note').forEach(n => n.replaceWith(n.textContent));
+    doc.innerHTML = copy.innerHTML; labels(); saveNow();
+    fillText(doc.innerHTML); applyLook(); restoreAnchor(a); render(); showHud();
+    sendOut({ t: 'load', html: text.innerHTML, dir: text.dir, look: lookState() }); sendPos();
+  }
+  $('editDone').addEventListener('click', e => { e.stopPropagation(); finishEdit(); });
+  $('bEdit').addEventListener('click', e => { e.stopPropagation(); startEdit(); });
+  $('bMore').addEventListener('click', e => { e.stopPropagation(); $('hud').classList.toggle('open'); poke(); });
+
+  /* ================= second screen (the glass / teleprompter monitor) =================
+     Mac app: a second window on the external display. iPad app: the HDMI / AirPlay display.
+     Browser: a second window the user drags to the other screen. The glass copies this screen's text,
+     line breaks and position; it gets the mirror, this screen does not. */
+  let outActive = false, outWin = null, lastPos = 0;
+  const lookState = () => ({ size, lineH: $('lineH').value, width: $('width').value, align: $('align').value, fg: $('fg').value, bg: $('bg').value,
+    font: $('font').value, imgSize: $('imgSize').value, guidePos: $('guidePos').value, mirrorH, mirrorV: $('mirrorV').checked, mainW: innerWidth });
+  function sendOut(msg) {
+    if (!outActive || isOutput) return;
+    if (native) post({ action: 'output', msg }); else if (outWin && !outWin.closed) outWin.postMessage({ autocue: msg }, '*');
+  }
+  function sendPos() { // the glass is a different size: send which line is on the reading line, not pixels
+    const now = performance.now(); if (playing && now - lastPos < 30) return; lastPos = now;
+    const a = anchor; sendOut({ t: 'pos', i: a.el ? [...text.children].indexOf(a.el) : -1, f: a.f || 0, r: a.r || 0, progress: y / lastMax });
+  }
+  function outputOpened() { outActive = true; toast(t('شاشة الزجاج اتفتحت')); applyLook();
+    if (inPrompter()) { sendOut({ t: 'load', html: text.innerHTML, dir: text.dir, look: lookState() }); sendPos(); } }
+  function outputClosed() { if (!outActive) return; outActive = false; outWin = null; toast(t('شاشة الزجاج اتقفلت')); if (inPrompter()) applyLook(); }
+  $('bOutput').addEventListener('click', e => {
+    e.stopPropagation();
+    if (outActive) { if (native) post({ action: 'outputClose' }); else if (outWin) outWin.close(); return outputClosed(); }
+    if (native) return post({ action: 'outputOpen' });
+    outWin = window.open(location.href.split('#')[0] + '#output', 'autocue-glass', 'popup,width=960,height=600');
+    if (!outWin) return toast(t('المتصفح منع فتح النافذة — اسمح بالنوافذ المنبثقة'));
+    toast(t('اسحب النافذة للشاشة التانية واضغط F لملء الشاشة'));
+    const watch = setInterval(() => { if (!outWin || outWin.closed) { clearInterval(watch); outputClosed(); } }, 1500);
+  });
+  // messages from the glass side (or about it, from the app)
+  function fromOutput(m) {
+    if (!m) return;
+    if (m.t === 'hello') outputOpened();
+    if (m.t === 'closed') outputClosed();
+    if (m.t === 'error') toast(t(m.msg));
+  }
+  window.autocueFromOutput = fromOutput;
+  addEventListener('message', e => { if (e.data && e.data.autocueOut && e.source === outWin) fromOutput(e.data.autocueOut); });
 
   /* ================= actions (keys, buttons, remotes) ================= */
   const act = {
@@ -587,11 +764,14 @@
     ']':'nextSec', '[':'prevSec', 'b':'play', 'B':'play', 'لا':'play', '.':'play', 'F5':'play' };
   let lastEsc = 0;
   document.addEventListener('keydown', e => {
+    if (isOutput) { if (e.key === 'f' || e.key === 'F') { e.preventDefault(); document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); } return; }
     if (!inPrompter()) {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); startPrompter(); }
-      if (e.key === 'Escape') { $('remoteModal').hidden = true; $('pdfModal').hidden = true; $('recentModal').hidden = true; }
+      if (e.key === 'Escape') { ['remoteModal', 'pdfModal', 'recentModal', 'aboutModal'].forEach(id => $(id).hidden = true); closeMenus(); }
       return;
     }
+    if (editing) { if (e.key === 'Escape') { e.preventDefault(); finishEdit(); } return; }
+    if (e.key === 'e' || e.key === 'E' || e.key === 'ث') { e.preventDefault(); startEdit(); return; }
     if (e.key === 'Escape') { // clickers fire Esc from their "slideshow" button: one press pauses, two quick presses exit
       e.preventDefault(); const now = Date.now();
       if (now - lastEsc < 700) backToEditor(); else { if (playing) setPlaying(false); toast(t('اضغط Esc مرة ثانية للخروج')); }
@@ -607,7 +787,7 @@
 
   // touch / mouse: drag scrolls, tap toggles play
   let drag = null; const stage = $('stage');
-  stage.addEventListener('pointerdown', e => { if (e.target.closest('#hud')) return; drag = { y0: e.clientY, last: e.clientY, moved: false }; stage.setPointerCapture(e.pointerId); });
+  stage.addEventListener('pointerdown', e => { if (editing || e.target.closest('#hud, #editBar')) return; drag = { y0: e.clientY, last: e.clientY, moved: false }; stage.setPointerCapture(e.pointerId); });
   stage.addEventListener('pointermove', e => {
     if (!drag) { if (e.pointerType === 'mouse') poke(); return; }
     const dy = e.clientY - drag.last; drag.last = e.clientY;
@@ -616,7 +796,7 @@
   });
   stage.addEventListener('pointerup', () => { if (!drag) return; if (!drag.moved) togglePlay(); drag = null; });
   stage.addEventListener('pointercancel', () => drag = null);
-  stage.addEventListener('wheel', e => { y += e.deltaY; render(); poke(); }, { passive: true });
+  stage.addEventListener('wheel', e => { y += e.deltaY * ($('mirrorV').checked ? -1 : 1); render(); poke(); }, { passive: true });
   // rotating the phone/iPad (or resizing the window) reflows the text: keep reading from the same words
   let reflowTimer;
   const reflow = () => { if (!inPrompter()) return; const a = anchor; applyLook(); restoreAnchor(a); render(); };
@@ -626,13 +806,14 @@
   /* ================= Wi-Fi remote (Mac app) ================= */
   let lastPush = 0, remoteSeen = 0;
   function pushState(force) {
-    if (!native) return; const now = Date.now(); if (!force && now - lastPush < 300) return; lastPush = now;
+    if (!native || isOutput) return; const now = Date.now(); if (!force && now - lastPush < 300) return; lastPush = now;
     const max = Math.max(1, text.scrollHeight);
-    post({ action: 'state', state: { prompter: inPrompter(), playing, speed, size, mirror: mirrorH,
+    post({ action: 'state', state: { lang, prompter: inPrompter(), playing, speed, size, mirror: mirrorH,
       progress: Math.round(y / max * 100), remaining: fmt((max - y) / pxps()), elapsed: fmt(elapsed) } });
   }
   window.autocueRemote = cmd => {
     remoteSeen = Date.now(); $('remoteDot').hidden = false;
+    if (editing) return;
     if (!inPrompter()) { if (cmd === 'play' || cmd === 'start') startPrompter(); return; }
     if (cmd === 'exit') return backToEditor();
     run(cmd);
@@ -649,20 +830,65 @@
   };
   $('remoteClose').onclick = () => $('remoteModal').hidden = true;
 
+  // Mac app menu bar (⌘N, ⌘R, ⌘S, ⌘↩)
+  window.autocueMenu = cmd => {
+    if (cmd === 'start') return inPrompter() ? togglePlay() : startPrompter();
+    if (inPrompter()) return;
+    if (cmd === 'new') $('newScript').click();
+    if (cmd === 'recent') $('recentBtn').click();
+    if (cmd === 'save') $('saveFile').click();
+    if (cmd === 'output') $('bOutput').click();
+  };
+
+  /* ================= glass side ================= */
+  function toMain(msg) { if (native) post({ action: 'output', msg }); else if (window.opener) window.opener.postMessage({ autocueOut: msg }, '*'); }
+  function applyLookFrom(l) {
+    ['lineH', 'width', 'align', 'fg', 'bg', 'font', 'imgSize', 'guidePos'].forEach(k => { if (l[k] != null) $(k).value = l[k]; });
+    // same text width in % and font scaled to this screen's width, so lines break exactly like the operator's screen
+    size = l.size * innerWidth / (l.mainW || innerWidth); mirrorH = l.mirrorH; $('mirrorV').checked = l.mirrorV; outLook = l;
+    applyLook();
+  }
+  let outLook = null, outPos = null;
+  function placeFrom(m) {
+    outPos = m; const el = m.i >= 0 ? text.children[m.i] : null;
+    y = el ? el.offsetTop + m.f * el.offsetHeight : m.r * text.scrollHeight; render();
+  }
+  function outputMsg(m) {
+    if (!m) return;
+    if (m.t === 'load') { fillText(m.html); text.dir = m.dir; $('outWait').hidden = true; $('stage').hidden = false; applyLookFrom(m.look); }
+    else if (m.t === 'look' && m.look) { applyLookFrom(m.look); if (outPos) placeFrom(outPos); }
+    else if (m.t === 'pos') placeFrom(m);
+    else if (m.t === 'stop') { $('stage').hidden = true; $('outWait').hidden = false; }
+  }
+  if (isOutput) {
+    document.body.classList.add('output'); $('editor').hidden = true; $('outWait').hidden = false;
+    window.autocueOutputMsg = outputMsg;
+    addEventListener('message', e => { if (e.data && e.data.autocue && e.source === window.opener) outputMsg(e.data.autocue); });
+    addEventListener('resize', () => { if (outLook) { applyLookFrom(outLook); if (outPos) placeFrom(outPos); } });
+    addEventListener('beforeunload', () => toMain({ t: 'closed' }));
+    applyLang(); toMain({ t: 'hello' });
+    return;   // nothing else runs here: no saving, no editor, no remote
+  }
+
   /* ================= boot ================= */
   applyLang();
   if (matchMedia('(max-width:700px)').matches) $('settings').open = false;   // phones: give the screen to the text
-  loadState().then(s => {
-    if (s) {
-      if (s.html) doc.innerHTML = s.html;
-      if (Array.isArray(s.scripts)) { scripts = s.scripts; curId = s.curId; }
-      Object.entries(s.settings || {}).forEach(([k, v]) => { const el = $(k); if (!el) return; el.type === 'checkbox' ? el.checked = v : el.value = v; });
-    }
-    ensureCurrent(); // older saves had one script only: it becomes the first entry
+  (async () => {
+    let m = null;
+    try { m = await loadMeta(); } catch (e) { console.warn(e); }
+    m = m || { v: 3, settings: {}, curId: null, scripts: [] };
+    const st = m.settings || {};
+    Object.entries(st).forEach(([k, v]) => { const el = $(k); if (!el || k === 'sizes') return; el.type === 'checkbox' ? el.checked = v : el.value = v; });
+    // font size is remembered per kind of device (phone / iPad / computer): one size never fits all three
+    sizes = st.sizes || {}; if (sizes[devClass] == null) sizes[devClass] = st.sizes ? SIZE_DEFAULT[devClass] : (+st.size || SIZE_DEFAULT[devClass]);
+    $('size').value = sizes[devClass];
+    scripts = Array.isArray(m.scripts) ? m.scripts : []; curId = m.curId;
+    if (curEntry()) { doc.innerHTML = await Store.getScript(curId); lastSaved = doc.innerHTML; }
+    ensureCurrent();
     // once: pictures and PDF pages used to default to 70% of the text width; they now fill it
-    if (!localStorage.getItem('hamada-autocue-img100')) { if ($('imgSize').value === '70') { $('imgSize').value = 100; saveSoon(); } localStorage.setItem('hamada-autocue-img100', '1'); }
-    labels();
-  });
+    try { if (!localStorage.getItem('hamada-autocue-img100')) { if ($('imgSize').value === '70') $('imgSize').value = 100; localStorage.setItem('hamada-autocue-img100', '1'); } } catch (e) {}
+    booted = true; labels(); saveNow();
+  })();
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     // When a newer version takes over, reload once so the new screen shows right away (not while reading).
     const hadController = !!navigator.serviceWorker.controller; let reloaded = false;
