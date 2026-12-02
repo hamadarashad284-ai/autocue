@@ -18,15 +18,15 @@
     '🖍 تظليل':'🖍 Highlight', 'تظليل الكلمة المهمة':'Highlight important words', '◆ قسم':'◆ Section', 'اجعل السطر علامة قسم':'Make this line a section marker',
     '⌫ مسح التنسيق':'⌫ Clear formatting', 'مسح التنسيق':'Clear formatting',
     'الصق نص الأوتوكيو هنا… ويمكنك إضافة صور أو PDF من الشريط بالأعلى':'Paste your script here… You can also add images or a PDF from the bar above',
-    'الإعدادات':'Settings', 'حجم الخط':'Font size', 'السرعة':'Speed', 'المسافة بين السطور':'Line spacing', 'عرض النص':'Text width',
+    'الإعدادات':'Settings', 'حجم الخط':'Font size', 'السرعة':'Speed', 'المسافة بين السطور':'Line spacing', 'عرض النص':'Text width', '➕ جديد':'➕ New', '🗂 الأخيرة':'🗂 Recent', 'نص جديد (القديم يفضل في الأخيرة)':'New script (the current one stays in Recent)', 'النصوص والملفات الأخيرة':'Recent scripts and files', '🗂 النصوص الأخيرة':'🗂 Recent scripts', 'كل نص أو ملف بتفتحه بيتحفظ هنا لوحده. افتح أي واحد تكمل عليه، أو امسح اللي مش محتاجه.':'Every script or file you open is kept here. Open one to carry on, or remove what you no longer need.', '➕ نص جديد':'➕ New script', 'فتح':'Open', 'مسح':'Remove', 'متأكد؟':'Sure?', 'مفتوح الآن':'Open now', 'بدون اسم':'Untitled', 'اتمسح من الأخيرة':'Removed from Recent', 'نص جديد':'New script', 'العرض':'Width', 'تضييق':'Narrower', 'توسيع':'Wider',
     'حجم الصور':'Image size', 'خط القراءة':'Reading line', 'نوع الخط':'Font', 'SF Arabic (النظام)':'SF Arabic (system)',
     'المحاذاة':'Alignment', 'وسط':'Center', 'يمين':'Right', 'يسار':'Left', 'ضبط':'Justify', 'لون الخط':'Text color', 'الخلفية':'Background',
     'عكس أفقي (مراية)':'Mirror horizontally', 'عكس رأسي':'Flip vertically', 'عدّ تنازلي 3':'3-second countdown', 'إظهار الوقت':'Show timer',
     'ملء الشاشة تلقائيًا عند القراءة':'Full screen when reading',
     'رجوع للنص':'Back to the script', '▶ تشغيل':'▶ Play', '❚❚ إيقاف':'❚❚ Pause', 'البداية':'Beginning', 'القسم السابق':'Previous section',
     'القسم التالي':'Next section', 'الخط':'Font', '⇋ مراية':'⇋ Mirror', 'ملء الشاشة':'Full screen', '📶 ريموت متصل':'📶 Remote connected',
-    'مسافة/Enter تشغيل · ↑↓ السرعة · ←→ رجوع/تقديم · ] [ الأقسام · +/− الخط · M مراية · F ملء الشاشة · Esc مرتين للخروج':
-      'Space/Enter play · ↑↓ speed · ←→ back/forward · [ ] sections · +/− font · M mirror · F full screen · Esc twice to exit',
+    'مسافة/Enter تشغيل · ↑↓ السرعة · ←→ رجوع/تقديم · ] [ الأقسام · +/− الخط · W/w العرض · M مراية · F ملء الشاشة · Esc مرتين للخروج':
+      'Space/Enter play · ↑↓ speed · ←→ back/forward · [ ] sections · +/− font · W/w width · M mirror · F full screen · Esc twice to exit',
     'ريموت الموبايل (واي فاي)':'Phone remote (Wi‑Fi)',
     'الموبايل لازم يكون على نفس شبكة الواي فاي. امسح الكود بكاميرا الموبايل:':'Your phone must be on the same Wi‑Fi. Scan the code with the phone camera:',
     'الرمز السري (مكتوب داخل الرابط تلقائيًا)':'PIN (already included in the link)',
@@ -103,14 +103,73 @@
   }
   let saveTimer;
   function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
+  let lastHTML = null;
   async function saveNow() {
-    const s = { html: doc.innerHTML, settings: {} };
+    const ce = curEntry(); if (ce && doc.innerHTML !== lastHTML) { if (lastHTML !== null) ce.updated = Date.now(); lastHTML = doc.innerHTML; }
+    const s = { html: doc.innerHTML, settings: {}, curId, scripts: scripts.map(e => e.id === curId ? { ...e, html: null } : e) };
     SETTINGS.forEach(k => { const el = $(k); s.settings[k] = el.type === 'checkbox' ? el.checked : el.value; });
     if (native) { post({ action: 'store', json: JSON.stringify(s) }); return; }
     try { await IDB.set('state', s); return; } catch (e) {}
     try { localStorage.setItem('hamada-autocue-v2', JSON.stringify(s)); }
     catch (e) { toast(t('المساحة ممتلئة — قلّل عدد الصور أو احفظ النص')); }
   }
+
+  /* ================= recent scripts =================
+     scripts = every script kept on this device (newest first). The open one lives in #doc; its stored html is null. */
+  let scripts = [], curId = null;
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const curEntry = () => scripts.find(e => e.id === curId);
+  function plainText(html) { // text of a stored script, one line per paragraph (it is not on screen, so innerText cannot be used)
+    const d = document.createElement('div'); d.innerHTML = (html || '').replace(/<(br|\/?div|\/?p|\/?h\d|\/?li)\b[^>]*>/gi, '\n$&'); return d.textContent; }
+  function firstLine(html) { const l = plainText(html).split('\n').map(x => x.trim()).find(Boolean); return l ? l.slice(0, 48) : ''; }
+  function ensureCurrent() { if (!curEntry()) { curId = uid(); scripts.unshift({ id: curId, name: '', html: null, updated: Date.now() }); } }
+  function stashCurrent() { // keep the open script in the list (an empty, never-named one is just dropped)
+    const e = curEntry(); if (!e) return;
+    if (!doc.innerText.trim() && !doc.querySelector('img') && !e.name) scripts = scripts.filter(x => x !== e);
+    else e.html = doc.innerHTML;
+  }
+  function openScript(html, name) { // a new file or a new empty script becomes the open one
+    stashCurrent(); curId = uid(); scripts.unshift({ id: curId, name: name || '', html: null, updated: Date.now() });
+    doc.innerHTML = html || ''; labels(); saveNow();
+  }
+  function switchScript(id) {
+    if (id === curId) return; stashCurrent();
+    const e = scripts.find(x => x.id === id); if (!e) return;
+    curId = id; e.updated = Date.now(); doc.innerHTML = e.html || ''; e.html = null;
+    scripts = [e, ...scripts.filter(x => x !== e)]; labels(); saveNow();
+  }
+  function removeScript(id) {
+    if (id === curId) { // removing the open one: show the next one, or a new empty script
+      const next = scripts.find(x => x.id !== id); scripts = scripts.filter(x => x.id !== id); curId = null;
+      if (next) { curId = next.id; doc.innerHTML = next.html || ''; next.html = null; } else { doc.innerHTML = ''; ensureCurrent(); }
+    } else scripts = scripts.filter(x => x.id !== id);
+    ensureCurrent(); labels(); saveNow(); toast(t('اتمسح من الأخيرة'));
+  }
+  function showRecent() {
+    const list = $('recentList'); list.innerHTML = '';
+    const dateFmt = ts => new Date(ts).toLocaleString(lang === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    scripts.forEach(e => {
+      const html = e.id === curId ? doc.innerHTML : e.html;
+      const words = (plainText(html).match(/\S+/g) || []).length, imgs = ((html || '').match(/<img\b/gi) || []).length;
+      const row = document.createElement('div'); row.className = 'rec' + (e.id === curId ? ' cur' : '');
+      const nm = document.createElement('div'); nm.className = 'nm';
+      const b = document.createElement('b'); b.textContent = e.name || firstLine(html) || t('بدون اسم');
+      const sm = document.createElement('small');
+      sm.textContent = (e.id === curId ? t('مفتوح الآن') + ' · ' : '') + dateFmt(e.updated) + ' · ' + (lang === 'en' ? `${words} words` : `${words} كلمة`) + (imgs ? (lang === 'en' ? ` · ${imgs} images` : ` · ${imgs} صورة`) : '');
+      nm.append(b, sm); row.append(nm);
+      if (e.id !== curId) { const o = document.createElement('button'); o.className = 'primary'; o.textContent = t('فتح');
+        o.onclick = () => { switchScript(e.id); $('recentModal').hidden = true; }; row.append(o); }
+      const del = document.createElement('button'); del.className = 'del'; del.textContent = t('مسح');
+      del.onclick = () => { // two taps: the first one asks
+        if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = t('متأكد؟'); setTimeout(() => { del.classList.remove('sure'); del.textContent = t('مسح'); }, 3000); return; }
+        removeScript(e.id); showRecent(); };
+      row.append(del); list.append(row);
+    });
+  }
+  $('recentBtn').onclick = () => { ensureCurrent(); showRecent(); $('recentModal').hidden = false; };
+  $('recentClose').onclick = () => $('recentModal').hidden = true;
+  $('newScript').onclick = () => { openScript('', ''); doc.focus(); toast(t('نص جديد')); };
+  $('recentNew').onclick = () => { openScript('', ''); $('recentModal').hidden = true; doc.focus(); };
 
   /* ================= helpers ================= */
   const esc = s => s.replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c]));
@@ -304,10 +363,9 @@
   $('openFile').onclick = () => $('fileIn').click();
   $('fileIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try {
-      if (/\.docx$/i.test(f.name)) doc.innerHTML = await docxToHTML(await f.arrayBuffer());
-      else if (/\.(doc|pages|rtf)$/i.test(f.name)) return toast(t('احفظ الملف بصيغة Word (.docx) أو نص (.txt) ثم افتحه'));
-      else doc.innerHTML = textToHTML(await f.text());
-      labels(); saveSoon(); toast(t('تم فتح الملف'));
+      if (/\.(doc|pages|rtf)$/i.test(f.name)) return toast(t('احفظ الملف بصيغة Word (.docx) أو نص (.txt) ثم افتحه'));
+      const html = /\.docx$/i.test(f.name) ? await docxToHTML(await f.arrayBuffer()) : textToHTML(await f.text());
+      openScript(html, f.name.replace(/\.[^.]+$/, '')); toast(t('تم فتح الملف'));
     } catch (err) { toast(t('تعذّر قراءة الملف')); }
   };
 
@@ -404,16 +462,26 @@
     $('guide').style.top = gp + 'vh';
     $('shadeTop').style.top = 0; $('shadeTop').style.height = Math.max(0, gp - 8) + 'vh';
     $('shadeBot').style.bottom = 0; $('shadeBot').style.height = Math.max(0, 100 - gp - 45) + 'vh';
-    $('hSpeed').textContent = speed; $('hSize').textContent = size;
+    $('hSpeed').textContent = speed; $('hSize').textContent = size; $('hWidth').textContent = $('width').value + '%';
     $('bMirror').classList.toggle('on', mirrorH);
     $('timer').hidden = !$('showTimer').checked;
   }
+  let lastMax = 1;
+  // which line/picture is on the reading line, so a reflow (rotation, width, font size) can return to it exactly
+  function anchorAt() {
+    const kids = text.children; let lo = 0, hi = kids.length - 1, el = null;
+    while (lo <= hi) { const m = (lo + hi) >> 1, k = kids[m]; if (k.offsetTop <= y) { el = k; lo = m + 1; } else hi = m - 1; }
+    return el && el.offsetHeight ? { el, f: (y - el.offsetTop) / el.offsetHeight, r: y / lastMax } : { r: y / lastMax };
+  }
+  const restoreAnchor = a => { y = a.el && a.el.isConnected ? a.el.offsetTop + a.f * a.el.offsetHeight : a.r * text.scrollHeight; };
+  let anchor = { r: 0 };
   function render() {
-    const max = text.scrollHeight;
+    const max = text.scrollHeight; lastMax = Math.max(1, max);
     if (y < 0) y = 0;
     if (y >= max) { y = max; if (playing) setPlaying(false); }
     text.style.transform = `translateY(${+$('guidePos').value / 100 * innerHeight - y}px)`;
     $('progress').style.width = Math.min(100, y / Math.max(1, max) * 100) + '%';
+    anchor = anchorAt();
     $('timer').textContent = `${fmt(elapsed)}  ·  ${lang === 'en' ? 'left' : 'باقي'} ${fmt((max - y) / pxps())}`;
     pushState();
   }
@@ -493,6 +561,8 @@
     slower: () => speed = Math.max(1, speed - 1),
     bigger: () => size = Math.min(250, size + 5),
     smaller: () => size = Math.max(20, size - 5),
+    wider: () => $('width').value = Math.min(100, +$('width').value + 5),
+    narrower: () => $('width').value = Math.max(40, +$('width').value - 5),
     mirror: () => mirrorH = !mirrorH,
     home: () => { y = 0; elapsed = 0; },
     back: () => y -= size * 1.45 * 3,
@@ -502,22 +572,24 @@
     nextSec: () => sectionJump(1),
     prevSec: () => sectionJump(-1),
   };
-  function run(name) { if (!act[name]) return; act[name](); applyLook(); render(); poke(); }
+  function run(name) { if (!act[name]) return; const a = anchor; act[name](); applyLook();
+    if (/^(bigger|smaller|wider|narrower)$/.test(name)) restoreAnchor(a); // stay on the same words when the text reflows
+    render(); poke(); }
 
-  const btn = { bPlay:'play', bFast:'faster', bSlow:'slower', bBig:'bigger', bSmall:'smaller', bMirror:'mirror', bHome:'home', bPrevSec:'prevSec', bNextSec:'nextSec' };
+  const btn = { bPlay:'play', bFast:'faster', bSlow:'slower', bBig:'bigger', bSmall:'smaller', bWide:'wider', bNarrow:'narrower', bMirror:'mirror', bHome:'home', bPrevSec:'prevSec', bNextSec:'nextSec' };
   Object.entries(btn).forEach(([id, a]) => $(id).addEventListener('click', e => { e.stopPropagation(); run(a); }));
   $('bExit').addEventListener('click', e => { e.stopPropagation(); backToEditor(); });
   $('bFull').addEventListener('click', e => { e.stopPropagation(); toggleFull(); });
 
   // keyboard + Bluetooth clickers (PowerPoint clickers send PageUp/PageDown, B or ".", F5 / Shift+F5 / Esc)
   const keymap = { ' ':'play', 'Enter':'play', 'ArrowUp':'faster', 'ArrowDown':'slower', 'ArrowLeft':'back', 'ArrowRight':'fwd',
-    '+':'bigger', '=':'bigger', '-':'smaller', '_':'smaller', 'm':'mirror', 'M':'mirror', 'ة':'mirror', 'Home':'home',
+    '+':'bigger', '=':'bigger', '-':'smaller', '_':'smaller', 'm':'mirror', 'M':'mirror', 'ة':'mirror', 'Home':'home', 'W':'wider', 'w':'narrower',
     ']':'nextSec', '[':'prevSec', 'b':'play', 'B':'play', 'لا':'play', '.':'play', 'F5':'play' };
   let lastEsc = 0;
   document.addEventListener('keydown', e => {
     if (!inPrompter()) {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); startPrompter(); }
-      if (e.key === 'Escape') { $('remoteModal').hidden = true; $('pdfModal').hidden = true; }
+      if (e.key === 'Escape') { $('remoteModal').hidden = true; $('pdfModal').hidden = true; $('recentModal').hidden = true; }
       return;
     }
     if (e.key === 'Escape') { // clickers fire Esc from their "slideshow" button: one press pauses, two quick presses exit
@@ -545,7 +617,11 @@
   stage.addEventListener('pointerup', () => { if (!drag) return; if (!drag.moved) togglePlay(); drag = null; });
   stage.addEventListener('pointercancel', () => drag = null);
   stage.addEventListener('wheel', e => { y += e.deltaY; render(); poke(); }, { passive: true });
-  addEventListener('resize', () => { if (inPrompter()) { applyLook(); render(); } });
+  // rotating the phone/iPad (or resizing the window) reflows the text: keep reading from the same words
+  let reflowTimer;
+  const reflow = () => { if (!inPrompter()) return; const a = anchor; applyLook(); restoreAnchor(a); render(); };
+  addEventListener('resize', reflow);
+  addEventListener('orientationchange', () => { clearTimeout(reflowTimer); reflowTimer = setTimeout(reflow, 350); }); // iOS reports the new size late
 
   /* ================= Wi-Fi remote (Mac app) ================= */
   let lastPush = 0, remoteSeen = 0;
@@ -579,8 +655,12 @@
   loadState().then(s => {
     if (s) {
       if (s.html) doc.innerHTML = s.html;
+      if (Array.isArray(s.scripts)) { scripts = s.scripts; curId = s.curId; }
       Object.entries(s.settings || {}).forEach(([k, v]) => { const el = $(k); if (!el) return; el.type === 'checkbox' ? el.checked = v : el.value = v; });
     }
+    ensureCurrent(); // older saves had one script only: it becomes the first entry
+    // once: pictures and PDF pages used to default to 70% of the text width; they now fill it
+    if (!localStorage.getItem('hamada-autocue-img100')) { if ($('imgSize').value === '70') { $('imgSize').value = 100; saveSoon(); } localStorage.setItem('hamada-autocue-img100', '1'); }
     labels();
   });
   if ('serviceWorker' in navigator && location.protocol === 'https:') {

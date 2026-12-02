@@ -35,6 +35,8 @@
   </header>
 
   <div class="toolbar">
+    <button id="newScript" title="نص جديد (القديم يفضل في الأخيرة)">➕ جديد</button>
+    <button id="recentBtn" title="النصوص والملفات الأخيرة">🗂 الأخيرة</button>
     <button id="openFile" title="فتح ملف نص أو Word">📄 فتح ملف</button>
     <button id="saveFile" title="حفظ النص كملف">💾 حفظ نص</button>
     <span class="sep"></span>
@@ -64,7 +66,7 @@
       <label>السرعة <input type="range" id="speed" min="1" max="60" value="12"><span class="v" id="speedV"></span></label>
       <label>المسافة بين السطور <input type="range" id="lineH" min="100" max="220" value="145"><span class="v" id="lineHV"></span></label>
       <label>عرض النص <input type="range" id="width" min="40" max="100" value="80"><span class="v" id="widthV"></span></label>
-      <label>حجم الصور <input type="range" id="imgSize" min="20" max="100" value="70"><span class="v" id="imgSizeV"></span></label>
+      <label>حجم الصور <input type="range" id="imgSize" min="20" max="100" value="100"><span class="v" id="imgSizeV"></span></label>
       <label>خط القراءة <input type="range" id="guidePos" min="10" max="70" value="35"><span class="v" id="guidePosV"></span></label>
       <label>نوع الخط
         <select id="font">
@@ -107,11 +109,12 @@
     <button id="bNextSec" title="القسم التالي">⏭</button>
     <div class="grp">السرعة <button id="bSlow">−</button><span class="val" id="hSpeed"></span><button id="bFast">+</button></div>
     <div class="grp">الخط <button id="bSmall">A−</button><span class="val" id="hSize"></span><button id="bBig">A+</button></div>
+    <div class="grp">العرض <button id="bNarrow" title="تضييق">−</button><span class="val" id="hWidth"></span><button id="bWide" title="توسيع">+</button></div>
     <button id="bMirror">⇋ مراية</button>
     <button id="bFull" title="ملء الشاشة">⛶</button>
     <span class="sp"></span>
     <span id="remoteDot" hidden>📶 ريموت متصل</span>
-    <span class="keys">مسافة/Enter تشغيل · ↑↓ السرعة · ←→ رجوع/تقديم · ] [ الأقسام · +/− الخط · M مراية · F ملء الشاشة · Esc مرتين للخروج</span>
+    <span class="keys">مسافة/Enter تشغيل · ↑↓ السرعة · ←→ رجوع/تقديم · ] [ الأقسام · +/− الخط · W/w العرض · M مراية · F ملء الشاشة · Esc مرتين للخروج</span>
   </div>
 </div>
 
@@ -142,6 +145,16 @@
     </div>
     <p>زر الشاشة السوداء (B) وزر بدء العرض (F5) في الكليكر = تشغيل / إيقاف. البدّالات وريموت الكاميرا (Enter / مسافة / الأسهم) مدعومة أيضًا.</p>
     <div class="row"><span style="flex:1"></span><button id="remoteClose" class="primary">تم</button></div>
+  </div>
+</div>
+
+<!-- ===== Recent scripts ===== -->
+<div id="recentModal" class="modal" hidden>
+  <div class="box">
+    <h2>🗂 النصوص الأخيرة</h2>
+    <p>كل نص أو ملف بتفتحه بيتحفظ هنا لوحده. افتح أي واحد تكمل عليه، أو امسح اللي مش محتاجه.</p>
+    <div id="recentList"></div>
+    <div class="row"><button id="recentNew">➕ نص جديد</button><span style="flex:1"></span><button id="recentClose" class="primary">تم</button></div>
   </div>
 </div>
 

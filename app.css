@@ -71,6 +71,15 @@ header .sp{flex:1}
 .modal h4{margin:16px 0 6px;color:var(--accent-2);font-size:13px}
 .modal p,.modal li{color:var(--text-2);font-size:12.5px}
 .modal .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+#recentList{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.rec{display:flex;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--border-strong);border-radius:8px;background:rgba(255,255,255,.02)}
+.rec.cur{border-color:var(--accent);background:rgba(139,124,255,.10)}
+.rec .nm{flex:1;min-width:0}
+.rec .nm b{display:block;font-size:13px;color:var(--text-1,#fff);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec .nm small{color:var(--text-3);font-size:11.5px}
+.rec button{min-height:34px;padding:0 10px}
+.rec button.del.sure{background:#c0392b;color:#fff;border-color:#c0392b}
+.rec .empty{color:var(--text-3)}
 #qr{display:block;width:180px;height:180px;margin:8px auto;background:#fff;border-radius:8px;padding:8px;image-rendering:pixelated}
 .url{direction:ltr;text-align:center;font:600 14px ui-monospace,Menlo,monospace;color:#fff;background:var(--field);border:1px solid var(--border-strong);border-radius:6px;padding:6px;user-select:all;-webkit-user-select:all}
 .pin{direction:ltr;text-align:center;font:700 22px ui-monospace,Menlo,monospace;letter-spacing:6px;color:var(--accent-2)}
